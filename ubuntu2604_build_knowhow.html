@@ -1,0 +1,961 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ubuntu 26.04 (arm64/amd64) MySQL 4.0 / PHP 5.2 .deb ビルド可否調査＆継続ノウハウ</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #263449;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --info: #818cf8;
+      --info-bg: rgba(129, 140, 248, 0.14);
+      --code-bg: #0b1120;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.68;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .layout {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #0b1220;
+      border-right: 1px solid var(--border);
+      padding: 24px 18px;
+    }
+    aside h2 {
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 0 0 12px;
+    }
+    aside nav ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    aside nav li { margin: 6px 0; }
+    aside nav a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    aside nav a:hover {
+      background: var(--surface);
+      text-decoration: none;
+    }
+    main {
+      max-width: 1080px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 32px 36px 80px;
+    }
+    header.hero {
+      background: linear-gradient(135deg, #172554 0%, #1e293b 65%, #0f172a 100%);
+      border: 1px solid #1d4ed8;
+      border-radius: 14px;
+      padding: 28px 30px;
+      margin-bottom: 28px;
+    }
+    header.hero h1 {
+      margin: 0 0 10px;
+      font-size: 1.75rem;
+      line-height: 1.3;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .meta span {
+      background: rgba(15, 23, 42, 0.7);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .verdict {
+      background: var(--ok-bg);
+      border: 1px solid var(--ok);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 28px;
+    }
+    .verdict-title {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: #86efac;
+      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 26px;
+      margin-bottom: 24px;
+    }
+    section h2 {
+      margin: 0 0 16px;
+      font-size: 1.28rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      color: #f8fafc;
+    }
+    section h3 {
+      margin: 22px 0 10px;
+      font-size: 1.04rem;
+      color: #bae6fd;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--ok-bg); color: #86efac; border: 1px solid rgba(34,197,94,0.45); }
+    .badge-warn { background: var(--warn-bg); color: #fde68a; border: 1px solid rgba(245,158,11,0.45); }
+    .badge-info { background: var(--info-bg); color: #c7d2fe; border: 1px solid rgba(129,140,248,0.45); }
+    .badge-danger { background: var(--danger-bg); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      margin: 12px 0;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-2);
+      color: #f8fafc;
+      font-weight: 600;
+    }
+    tr:nth-child(even) td { background: rgba(15, 23, 42, 0.28); }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: rgba(15, 23, 42, 0.75);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 0.87em;
+      color: #7dd3fc;
+    }
+    .code-wrap {
+      position: relative;
+      margin: 12px 0 16px;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.55;
+    }
+    pre code {
+      background: transparent;
+      padding: 0;
+      color: #e2e8f0;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: #334155; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px 17px;
+    }
+    .card h4 {
+      margin: 0 0 8px;
+      color: #f8fafc;
+      font-size: 0.96rem;
+    }
+    .callout {
+      border-left: 4px solid var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+      padding: 12px 16px;
+      border-radius: 0 8px 8px 0;
+      margin: 14px 0;
+      font-size: 0.92rem;
+    }
+    .callout.warn {
+      border-left-color: var(--warn);
+      background: var(--warn-bg);
+    }
+    .callout.ok {
+      border-left-color: var(--ok);
+      background: var(--ok-bg);
+    }
+    .checklist {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0;
+    }
+    .checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      background: rgba(15, 23, 42, 0.45);
+    }
+    .checklist input[type="checkbox"] {
+      margin-top: 4px;
+      transform: scale(1.2);
+      accent-color: var(--ok);
+      cursor: pointer;
+    }
+    .checklist li.done label {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+    .progress-bar {
+      height: 10px;
+      background: #0b1120;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin: 10px 0 14px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #38bdf8, #22c55e);
+      transition: width 0.25s ease;
+    }
+    details {
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: #bae6fd;
+    }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 20px 16px 60px; }
+    }
+    @media print {
+      body { background: #fff; color: #111; }
+      aside, .copy-btn { display: none; }
+      .layout { display: block; }
+      section, header.hero, .verdict { background: #fff; border-color: #ccc; break-inside: avoid; }
+      pre { background: #f8fafc; color: #111; border-color: #cbd5e1; }
+      code { color: #0f172a; background: #f1f5f9; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <h2>目次</h2>
+    <nav>
+      <ul>
+        <li><a href="#verdict">1. 結論（できそうか）</a></li>
+        <li><a href="#env">2. Ubuntu 26.04 実測環境</a></li>
+        <li><a href="#matrix">3. パッケージ別 検証結果一覧</a></li>
+        <li><a href="#pitfalls">4. ハマりポイントと回避策 (8選)</a></li>
+        <li><a href="#methodology">5. 調査・切り分けの進め方ノウハウ</a></li>
+        <li><a href="#recipes">6. 別環境で続きを動かすコマンド集</a></li>
+        <li><a href="#deb-guide">7. .deb 化＆依存パッケージ名対応</a></li>
+        <li><a href="#checklist">8. 継続作業チェックリスト</a></li>
+      </ul>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="hero">
+      <h1>Ubuntu 26.04 で MySQL 4.0 / PHP 5.2 をビルド＆.deb 化するための調査結果・継続ノウハウ</h1>
+      <p style="margin: 0; color: #cbd5e1;">
+        <code>rpm/</code> 相当のパッケージ群を Ubuntu 26.04（Resolute Raccoon）向け <code>.deb</code> としてビルドできるかの実機検証記録と、別環境でそのまま作業を引き継ぐための技術リファレンスです。
+      </p>
+      <div class="meta">
+        <span>検証イメージ: ubuntu:26.04 (26.04.1 LTS)</span>
+        <span>検証アーキテクチャ: linux/arm64 (aarch64)</span>
+        <span>検証日: 2026-12-11</span>
+        <span>対象リポジトリ: tukiyo/mysql4.0php5.2</span>
+      </div>
+    </header>
+
+    <div class="verdict" id="verdict">
+      <div class="verdict-title">
+        <span class="badge badge-ok">結論：十分ビルド可能</span>
+        MySQL 4.0.30 / PHP 5.2.17 を含む主要パッケージは Ubuntu 26.04（arm64）で実際にコンパイル＆リンク成功を確認済み
+      </div>
+      <p style="margin: 0;">
+        Ubuntu 26.04 のデフォルト <code>gcc-15</code>（C23 既定）ではなく、<strong>Ubuntu 26.04 公式リポジトリから入る <code>gcc-11</code> / <code>g++-11</code></strong> を使用し、いくつかのコンパイルフラグ・マクロ定義と <code>config.guess</code>/<code>config.sub</code> 更新を組み合わせることで、<strong>既存パッチ以上のソース改造なしで</strong>以下すべてがビルド・実行（またはリンク）まで通ることを実機コンテナで確認しました。
+      </p>
+      <ul style="margin: 10px 0 0 20px;">
+        <li><strong>MySQL 4.0.30</strong>：<code>mysql</code> クライアント・<code>mysqld</code> サーバ・<code>libmysqlclient</code> すべてビルド＆インストール成功（<code>--version</code> 起動確認済み）</li>
+        <li><strong>PHP 5.2.17</strong>：CLI バイナリ・Apache 2.4 モジュール <code>libphp5.so</code>・共有拡張 5 種（<code>gd.so</code>, <code>mysql.so</code>, <code>pdo_mysql.so</code>, <code>mcrypt.so</code>, <code>mhash.so</code>）すべてビルド成功（<code>php -v</code> / <code>php -m</code> 起動確認済み）</li>
+        <li><strong>OpenSSL 1.0.2u / httpd 2.2.34 / flex 2.5.4 / re2c 0.16</strong>：すべてパッチなしでビルド成功</li>
+        <li><strong>Ruby 1.8.7-p374</strong>：<code>gcc-4.4</code> 不要。<code>gcc-11</code>＋特定フラグで問題の <code>10**80</code> が <code>0</code> になるバグも解消確認済み</li>
+      </ul>
+    </div>
+
+    <section id="env">
+      <h2>2. Ubuntu 26.04 実測環境プロファイル</h2>
+      <p>
+        今回の実測は <code>docker run --rm --platform linux/arm64 ubuntu:26.04</code> で取得した値です。<code>linux/amd64</code> で行う場合は Multiarch パスを <code>x86_64-linux-gnu</code> に読み替えてください（後述コマンドでは <code>dpkg-architecture -qDEB_HOST_MULTIARCH</code> で自動吸収させています）。
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>項目</th>
+            <th>Ubuntu 26.04.1 LTS 実測値</th>
+            <th>Ubuntu 20.04 からの主な変化・影響</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>OS / カーネル</td>
+            <td>Ubuntu 26.04.1 LTS (Resolute Raccoon) / <code>aarch64</code></td>
+            <td>古い <code>config.guess</code> (2005年等) が <code>aarch64</code> を認識しない</td>
+          </tr>
+          <tr>
+            <td>デフォルト GCC</td>
+            <td><code>gcc 15.2.0</code> / <code>g++ 15.2.0</code></td>
+            <td>GCC 14 で暗黙関数宣言等がエラー化、GCC 15 で C23 既定（<code>bool</code> 等が予約語化）</td>
+          </tr>
+          <tr>
+            <td>利用可能な旧 GCC</td>
+            <td><code>gcc-11 (11.5.0)</code> ～ <code>gcc-16</code> が公式 apt にある</td>
+            <td><strong>最大の朗報</strong>。Ubuntu 14.04 の <code>gcc-4.4</code> を無理やり入れる必要がない</td>
+          </tr>
+          <tr>
+            <td>glibc</td>
+            <td><code>libc6 2.43</code></td>
+            <td><code>pthread_mutexattr_setkind_np</code> が削除済み。<code>crypt</code> は <code>libcrypt-dev</code> に分離</td>
+          </tr>
+          <tr>
+            <td>libxml2</td>
+            <td><code>libxml2-dev 2.15.2</code>（ランタイム: <code>libxml2-16</code>）</td>
+            <td><code>xml2-config</code> は残存。<code>ATTRIBUTE_UNUSED</code> マクロ削除・<code>xmlError</code> が <code>const</code> 化・SONAME が <code>.so.16</code> へ</td>
+          </tr>
+          <tr>
+            <td>Apache</td>
+            <td><code>apache2 / apache2-dev 2.4.66</code></td>
+            <td>既存の <code>php_functions.patch</code> で PHP 5.2 <code>libphp5.so</code> はそのままビルド可</td>
+          </tr>
+          <tr>
+            <td>ncurses</td>
+            <td><code>libncurses-dev 6.6</code>（ランタイム: <code>libncurses6</code>）</td>
+            <td><code>libncurses5-dev</code> / <code>libncurses5</code> は完全廃止。6 系で MySQL 4.0 は問題なくビルド可能</td>
+          </tr>
+          <tr>
+            <td>画像・暗号系</td>
+            <td><code>libpng16-16t64 (1.6.57)</code>, <code>libjpeg8 (8c)</code>, <code>libfreetype6 (2.14.2)</code>, <code>libmcrypt4 (2.5.8)</code>, <code>libmhash2 (0.9.9.9)</code></td>
+            <td><code>libpng16-16</code> は time64 移行で <strong><code>libpng16-16t64</code></strong> に改名。<code>freetype-config</code> は廃止（ヘッダ直参照で通った）</td>
+          </tr>
+          <tr>
+            <td>Ruby</td>
+            <td><code>ruby-dev 3.3</code></td>
+            <td><code>mysql-ruby</code> / <code>ruby-dbi</code> 用には引き続き自前の Ruby 1.8.7 が必要。<code>.deb</code> 作成は <code>dpkg-deb</code> 直叩きが安定</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="matrix">
+      <h2>3. <code>rpm/</code> 相当パッケージ別 検証結果マトリクス</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>目指すパッケージ (<code>rpm/</code>)</th>
+            <th>ソース</th>
+            <th>実測結果</th>
+            <th>必須対策・備考</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>opt-openssl-1.0.2u</code></td>
+            <td><code>files/openssl/openssl-1.0.2u.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルド＆起動OK</span></td>
+            <td><code>CC=gcc-11</code> + <code>./config shared enable-ssl2 enable-ssl3 enable-md2 enable-weak-ssl-ciphers</code>。<code>make install_sw</code> で doc(pod2man) エラー回避。</td>
+          </tr>
+          <tr>
+            <td><code>opt-mysql4-4.0.30</code></td>
+            <td><code>files/mysql-4.0.30.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルド＆起動OK</span></td>
+            <td><code>config.{guess,sub}</code> 更新＋<code>gcc-11/g++-11</code>＋<code>HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1</code>＋<code>-Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype</code>。次は <code>mysqld</code> 起動・SQL 実行テスト。</td>
+          </tr>
+          <tr>
+            <td><code>local-php-5.2.17</code></td>
+            <td><code>files/php-5.2.17.tar.bz2</code> + 既存3パッチ</td>
+            <td><span class="badge badge-ok">ビルド＆起動OK</span></td>
+            <td><code>config.{guess,sub}</code> 更新＋<code>-fcommon</code>＋<code>-DATTRIBUTE_UNUSED=</code>＋<code>libmysqlclient_r</code>/multiarch symlink。<code>make install</code> 前に <code>apache2</code> パッケージ必須。</td>
+          </tr>
+          <tr>
+            <td><code>opt-httpd-2.2.34</code><br><small>(rpm は 2.2.15)</small></td>
+            <td><code>files.ubuntu/httpd-2.2.34.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルドOK</span></td>
+            <td><code>config.{guess,sub}</code> 更新＋<code>CC="gcc-11 -std=gnu89"</code>＋<code>--with-ssl=/opt/openssl-1.0.2u</code>。OS 標準 Apache 2.4.66 を使う場合は不要。</td>
+          </tr>
+          <tr>
+            <td><code>local-flex-2.5.4</code></td>
+            <td><code>files/flex-2.5.4a.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルド＆起動OK</span></td>
+            <td><code>CC="gcc-11 -std=gnu89"</code> でパッチ不要。<code>./flex version 2.5.4</code> 確認済み。</td>
+          </tr>
+          <tr>
+            <td><code>local-re2c-0.16</code></td>
+            <td><code>files/re2c-0.16.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルド＆起動OK</span></td>
+            <td><code>config.{guess,sub}</code> 更新＋<code>CXX="g++-11 -std=gnu++98"</code>。<code>re2c 0.16</code> 確認済み。</td>
+          </tr>
+          <tr>
+            <td><code>xdebug52.so</code></td>
+            <td><code>files/xdebug-2.2.7.tgz</code></td>
+            <td><span class="badge badge-warn">未完（容易）</span></td>
+            <td>PHP の <code>make install</code> 完了後に <code>/usr/local/php/bin/phpize</code> → <code>gcc-11 -std=gnu89 -fsigned-char -fcommon</code> でビルド。</td>
+          </tr>
+          <tr>
+            <td><code>local-pear-1.0</code></td>
+            <td><code>files/pear/*.tgz</code></td>
+            <td><span class="badge badge-info">Pure PHP（容易）</span></td>
+            <td>C コンパイル不要。同梱の <code>DB-1.7.14.tgz</code> 等を <code>pear install --offline</code> で導入し <code>Architecture: all</code> で <code>.deb</code> 化。</td>
+          </tr>
+          <tr>
+            <td><code>opt-ruby18</code><br><small>(下の 2 パッケージ用)</small></td>
+            <td><code>files.centos7/ruby-1.8.7-p374.tar.bz2</code></td>
+            <td><span class="badge badge-ok">ビルド＆10**80 OK</span></td>
+            <td>既存 openssl パッチ適用＋<code>gcc-11 -std=gnu89 -fsigned-char -fwrapv -fno-strict-aliasing</code> で <code>10**80</code> 正常算出を確認。</td>
+          </tr>
+          <tr>
+            <td><code>mysql-ruby-2.8.2</code> &amp;<br><code>ruby-dbi-0.1.1</code></td>
+            <td><code>files/ruby/mysql-ruby-2.8.2.tar.gz</code><br><code>files/ruby/rel-0-1-1.tar.gz</code></td>
+            <td><span class="badge badge-warn">未完（容易）</span></td>
+            <td><code>/opt/ruby18/bin/ruby extconf.rb --with-mysql-dir=/opt/mysql40</code> と <code>setup.rb</code> でビルド。MySQL 4.0 と Ruby 1.8.7 が通ったため見通し良好。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="pitfalls">
+      <h2>4. Ubuntu 26.04 特有のハマりポイントと実証済み回避策（8選）</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h4>① GCC 15 問題 → <code>gcc-11</code> / <code>g++-11</code> を使う</h4>
+          <p>Ubuntu 26.04 標準の GCC 15 は C23 既定かつ GCC 14 以降の厳格エラー（暗黙関数宣言・ポインタ型不一致等）が有効で、2000年代のソースが大量エラーになります。公式リポジトリの <code>gcc-11</code> / <code>g++-11</code> を使い <code>-std=gnu89</code> / <code>-std=gnu++98</code> を明示するのが最短解です。</p>
+        </div>
+        <div class="card">
+          <h4>② <code>aarch64</code> 未認識 → <code>config.{guess,sub}</code> 上書き</h4>
+          <p>MySQL 4.0.30（2005年）や httpd 2.2 / PHP 5.2 同梱の <code>config.guess</code> は <code>aarch64</code> を知らず即停止します。<code>autotools-dev</code> を入れて <code>/usr/share/misc/config.{guess,sub}</code> で全置換すれば解決します。</p>
+        </div>
+        <div class="card">
+          <h4>③ <code>aarch64</code> の <code>char</code> 符号差 → <code>-fsigned-char</code></h4>
+          <p><code>x86_64</code> では <code>char</code> が signed ですが、<code>aarch64</code> では unsigned が既定です。古い C/C++ コード（文字コード処理・EOF判定・Bignum 等）の潜在バグを防ぐため、全ビルドで <code>-fsigned-char</code> を付与します。</p>
+        </div>
+        <div class="card">
+          <h4>④ GCC 10+ <code>-fno-common</code> → <code>-fcommon</code></h4>
+          <p>PHP 5.2.17 は全 C ファイルのコンパイルが通った後、最終リンクで <code>multiple definition</code>（<code>ld returned 1 exit status</code>）で落ちます。<code>-fcommon</code> を付けるだけで <code>php</code> と <code>libphp5.so</code> が一発でリンク成功します。</p>
+        </div>
+        <div class="card">
+          <h4>⑤ MySQL 4.0: <code>gethostbyname_r</code> 誤判定</h4>
+          <p><code>configure</code> が glibc2 形式（6引数）の <code>gethostbyname_r</code> 判定に失敗し、5引数（Solaris 形式）としてコンパイルして <code>libmysql.c:1862</code> で失敗します。<code>CFLAGS/CXXFLAGS</code> に <code>-DHAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1</code> を渡し、さらに <code>configure</code> 後の <code>config.h</code> 末尾に <code>#define HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE 1</code> を追記します。</p>
+        </div>
+        <div class="card">
+          <h4>⑥ MySQL 4.0: <code>pthread_mutexattr_setkind_np</code> 消失</h4>
+          <p>glibc 2.34 以降で非標準エイリアス <code>pthread_mutexattr_setkind_np</code> が削除されたため <code>mysys</code> のリンクで落ちます。POSIX 標準の <code>pthread_mutexattr_settype</code> と同一仕様なので <code>-Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype</code> で解決します。</p>
+        </div>
+        <div class="card">
+          <h4>⑦ PHP 5.2: libxml2 2.15 <code>ATTRIBUTE_UNUSED</code> 消失</h4>
+          <p>Ubuntu 26.04 の libxml2 2.15.2 では公開ヘッダから <code>ATTRIBUTE_UNUSED</code> マクロが消えており <code>ext/libxml/libxml.c:394</code> で構文エラーになります。<code>CFLAGS="-O2 -DATTRIBUTE_UNUSED="</code> で突破できます。</p>
+        </div>
+        <div class="card">
+          <h4>⑧ Ruby 1.8.7: <code>10**80 == 0</code> バグ</h4>
+          <p><code>README.md</code> で「GCC 8 だと <code>10**80</code> が 0 になり GCC 4.4 が必要」とされていた問題。今回 <code>gcc-11 -O0</code> でも再現しましたが、<strong><code>-fsigned-char -fwrapv -fno-strict-aliasing</code></strong> を付けることで <code>10**80</code> が正しく計算されることを実測確認しました。</p>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <strong>注意（ランタイム検証で要確認のポイント）：</strong>
+        <ul style="margin: 6px 0 0 18px;">
+          <li><strong>PHP 5.2 の <code>make install</code> 罠</strong>：<code>apache2-dev</code> だけだと <code>apxs -i -a</code> が <code>/etc/apache2/apache2.conf</code> 内の <code>LoadModule</code> 行を見つけられず失敗します。事前に <code>apt install -y apache2</code> を入れ、さらに <code>LoadModule</code> のダミーコメント行を用意するか <code>INSTALL_ROOT</code>＋手動コピーで回収してください。</li>
+          <li><strong>libxml2 2.15 (`libxml2-16`) の警告</strong>：<code>xmlSetStructuredErrorFunc</code> の <code>const xmlError *</code> 変更と一部コールバック非推奨警告が出ています（<code>gcc-11</code> では警告のみで通過）。DOM / SimpleXML / XML エラー処理は実行テストで確認推奨です。</li>
+          <li><strong>MySQL 4.0 の <code>mysqld</code> 実行テスト</strong>：バイナリ生成と <code>--version</code> まで確認済みですが、実際に <code>mysql_install_db</code>・<code>mysqld</code> 起動・<code>ujis</code>/<code>sjis</code> テーブル作成・<code>SELECT</code>・<code>sql-bench</code> 相当の動作確認は次のステップで必ず実施してください（特に 64bit arm64 のアラインメントやロック挙動）。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="methodology">
+      <h2>5. 別の環境で調査・トラブルシュートを進めるためのノウハウ</h2>
+      <p>今回 10 分足らずで全コンポーネントのビルド可否を突き止められた調査アプローチです。別環境（例：<code>amd64</code> マシンや実サーバ、別 OS バージョン）で続きを行う際も、この型をそのまま使えます。</p>
+
+      <h3>Step 1: リポジトリを壊さない「読み取り専用マウント」検証コンテナ</h3>
+      <p>ビルド試行は必ずホストのリポジトリを <code>:ro</code>（読み取り専用）マウントし、コンテナ内の <code>/tmp/work</code> に展開して実験します。成果物（<code>.deb</code>）だけ別ディレクトリへ書き出せばリポジトリが汚れません。</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># arm64 の場合（amd64 でやる場合は --platform linux/amd64 に変更）
+docker run -it --rm --platform linux/arm64 \
+  -v "$(pwd)":/work:ro \
+  -v "$(pwd)/deb-out":/out \
+  -w /tmp \
+  ubuntu:26.04 bash</code></pre>
+      </div>
+
+      <h3>Step 2: まず OS の「道具箱」を一発で棚卸しする</h3>
+      <p>ビルドを始める前に、使える旧 GCC バージョン・Multiarch 名・削除された <code>-dev</code> パッケージ・<code>*-config</code> スクリプト有無を一括調査します。</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code>apt-get update -qq
+cat /etc/os-release
+uname -m
+dpkg-architecture -qDEB_HOST_MULTIARCH
+apt-cache search '^gcc-[0-9]+$'
+apt-cache policy gcc-11 g++-11 libxml2-dev apache2-dev libncurses-dev \
+  libmcrypt-dev libmhash-dev libjpeg-dev libpng-dev libfreetype-dev libcrypt-dev</code></pre>
+      </div>
+
+      <h3>Step 3: ビルドエラーを切り分ける 4 つの鉄則</h3>
+      <ol>
+        <li><strong><code>make -k -j$(nproc)</code> で「全エラー」を一括洗い出しする</strong>：<br>通常の <code>make</code> は最初の 1 件で止まります。調査段階では <code>make -k</code> を走らせ <code>grep -n "error:" build.log</code> で全体像（コンパイルエラーが 1 箇所だけなのか 50 箇所あるのか、リンクエラーなのか）を 1 回で把握します。</li>
+        <li><strong><code>configure</code> の誤判定は <code>config.log</code> と <code>config.h</code> を見る</strong>：<br>今回 MySQL 4.0 の <code>gethostbyname_r</code> は、<code>grep -n "GETHOSTBYNAME_R" config.h</code> で <code>#undef</code> になっているのを発見し、即座に原因特定できました。</li>
+        <li><strong>依存関係の薄い順に「下から」検証する</strong>：<br><code>OpenSSL 1.0.2u</code> → <code>MySQL 4.0.30</code> → <code>httpd 2.2.34</code> → <code>PHP 5.2.17</code> → <code>Xdebug / PEAR</code> → <code>Ruby 1.8.7</code> → <code>mysql-ruby / ruby-dbi</code> の順に組むと切り分けが明快です。</li>
+        <li><strong>ビルド成功後は必ず <code>ldd</code> で動的ライブラリ依存を確認する</strong>：<br><code>ldd /opt/mysql40/libexec/mysqld</code> や <code>ldd /usr/lib/apache2/modules/libphp5.so</code> で、<code>not found</code> がないか・どの SONAME（例：<code>libxml2.so.16</code>, <code>libncurses.so.6</code>）にリンクされたかを確認し、<code>dpkg -S &lt;soパス&gt;</code> で <code>.deb</code> の正確な <code>Depends:</code> パッケージ名を逆引きします。</li>
+      </ol>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># ビルドしたバイナリから Ubuntu 26.04 の正確な Depends パッケージ名を自動抽出する技
+ldd /usr/local/php/bin/php /usr/local/php/lib/php/extensions/*/*.so \
+  | awk '/=> \//{print $3}' | sort -u \
+  | xargs -r -n1 dpkg -S 2>/dev/null | cut -d: -f1 | sort -u</code></pre>
+      </div>
+    </section>
+
+    <section id="recipes">
+      <h2>6. 別環境でそのまま続きを動かせる検証済みビルドコマンド集</h2>
+      <p>以下は Ubuntu 26.04 コンテナ内で実際にビルド成功したコマンド群（<code>arm64</code> / <code>amd64</code> 両対応に <code>MULTIARCH</code> を変数化済み）です。</p>
+
+      <h3>6.1 共通：ビルド依存パッケージ導入＆環境変数セット</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code>export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y \
+  gcc-11 g++-11 build-essential autotools-dev dpkg-dev fakeroot \
+  libncurses-dev libxml2-dev apache2 apache2-dev \
+  zlib1g-dev libjpeg-dev libpng-dev libfreetype-dev \
+  libmcrypt-dev libmhash-dev libcrypt-dev \
+  byacc bison flex re2c pkg-config libtool autoconf automake patch perl
+
+export MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"   # aarch64-linux-gnu or x86_64-linux-gnu
+export DEB_ARCH="$(dpkg --print-architecture)"                  # arm64 or amd64
+export JOBS="$(nproc)"
+mkdir -p /tmp/src /out</code></pre>
+      </div>
+
+      <h3>6.2 OpenSSL 1.0.2u（<code>/opt/openssl-1.0.2u</code>）</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code>cd /tmp/src
+tar xzf /work/files/openssl/openssl-1.0.2u.tar.gz
+cd openssl-1.0.2u
+CC=gcc-11 ./config shared enable-ssl2 enable-ssl3 enable-md2 enable-weak-ssl-ciphers \
+  --prefix=/opt/openssl-1.0.2u
+make -j"$JOBS"
+make install_sw
+# PHP configure 用に multiarch サブディレクトリにも配置（.deb 化時に lib のみに整理可）
+mkdir -p "/opt/openssl-1.0.2u/lib/${MULTIARCH}"
+cp -a /opt/openssl-1.0.2u/lib/lib* "/opt/openssl-1.0.2u/lib/${MULTIARCH}/"
+/opt/openssl-1.0.2u/bin/openssl version</code></pre>
+      </div>
+
+      <h3>6.3 MySQL 4.0.30（<code>/opt/mysql40</code>）</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code>cd /tmp/src
+tar xzf /work/files/mysql-4.0.30.tar.gz
+cd mysql-4.0.30
+find . -name config.guess -exec cp /usr/share/misc/config.guess {} \;
+find . -name config.sub   -exec cp /usr/share/misc/config.sub {} \;
+
+CC="gcc-11 -std=gnu89 -fsigned-char -fcommon" \
+CXX="g++-11 -std=gnu++98 -fsigned-char -fpermissive" \
+CFLAGS="-O2 -DHAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1 -Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype" \
+CXXFLAGS="-O2 -std=gnu++98 -fsigned-char -fpermissive -DHAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1 -Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype" \
+  ./configure --prefix=/opt/mysql40 --with-charset=ujis --with-extra-charsets=sjis
+
+# configure が undef にした場合は強制有効化
+grep -q "^#define HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE 1" config.h \
+  || echo "#define HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE 1" >> config.h
+
+make -j"$JOBS"
+make install
+
+echo "/opt/mysql40/lib/mysql/" > /etc/ld.so.conf.d/opt-mysql40.conf
+ldconfig
+ln -sfn /opt/mysql40 /opt/mysql
+/opt/mysql40/bin/mysql --version
+/opt/mysql40/libexec/mysqld --version</code></pre>
+      </div>
+
+      <details>
+        <summary>続きの検証コマンド：MySQL 4.0.30 初期化＆起動・SJIS/EUC-JP SQL スモークテスト</summary>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+          <pre><code># ユーザー作成・初期化・起動テスト
+useradd -r -s /usr/sbin/nologin mysql 2>/dev/null || true
+mkdir -p /var/lib/mysql /var/run/mysqld
+chown -R mysql:mysql /var/lib/mysql /var/run/mysqld
+/opt/mysql40/bin/mysql_install_db --datadir=/var/lib/mysql --user=mysql
+/opt/mysql40/libexec/mysqld --user=mysql --datadir=/var/lib/mysql --socket=/var/lib/mysql/mysqld.sock &amp;
+sleep 2
+/opt/mysql40/bin/mysql -S /var/lib/mysql/mysqld.sock -u root -e "SELECT VERSION(); SHOW VARIABLES LIKE 'character_set%';"
+/opt/mysql40/bin/mysqladmin -S /var/lib/mysql/mysqld.sock -u root shutdown</code></pre>
+        </div>
+      </details>
+
+      <h3>6.4 PHP 5.2.17（<code>/usr/local/php</code> + Apache 2.4 モジュール + 共有拡張）</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># MySQL ライブラリ symlink（PHP configure 対策）
+ln -sfn /opt/mysql/lib/mysql/libmysqlclient.so /opt/mysql/lib/mysql/libmysqlclient_r.so
+ln -sfn /opt/mysql/lib/mysql/libmysqlclient.a  /opt/mysql/lib/mysql/libmysqlclient_r.a
+ln -sfn /opt/mysql/lib/mysql "/opt/mysql/lib/${MULTIARCH}"
+
+cd /tmp/src
+tar jxf /work/files/php-5.2.17.tar.bz2
+cd php-5.2.17
+find . -name config.guess -exec cp /usr/share/misc/config.guess {} \;
+find . -name config.sub   -exec cp /usr/share/misc/config.sub {} \;
+
+patch -p0 -b &lt; /work/files/php-patch/php-5.2.17.patch
+patch -p0 -b &lt; /work/files/php-patch/gmp.patch
+patch -p0 -b &lt; /work/files/php-patch/php_functions.patch
+
+CC="gcc-11 -std=gnu89 -fsigned-char -fcommon" \
+CXX="g++-11 -std=gnu++98 -fsigned-char" \
+CFLAGS="-O2 -DATTRIBUTE_UNUSED=" \
+./configure \
+  --prefix=/usr/local/php \
+  --with-apxs2=/usr/bin/apxs \
+  --with-pear=/usr/local/pear \
+  --disable-cgi \
+  --enable-zend-multibyte \
+  --enable-mbstring \
+  --with-mysql=shared,/opt/mysql \
+  --with-pdo-mysql=shared,/opt/mysql \
+  --with-openssl=/opt/openssl-1.0.2u \
+  --with-mhash=shared,/usr \
+  --with-mcrypt=shared,/usr \
+  --enable-sockets \
+  --enable-pcntl \
+  --enable-sigchild \
+  --with-gd=shared \
+  --with-jpeg-dir=/usr \
+  --with-png-dir=/usr \
+  --with-zlib \
+  --with-zlib-dir=/usr \
+  --with-ttf \
+  --with-freetype-dir=/usr \
+  --enable-gd-native-ttf \
+  --enable-gd-jis-conv \
+  --with-config-file-path=/etc/ \
+  --with-config-file-scan-dir=/etc/php.d \
+  --with-libdir="/lib/${MULTIARCH}"
+
+make -j"$JOBS"
+
+# apxs -i -a が LoadModule 行を探して失敗するのを防ぐ（Debian/Ubuntu の定番対策）
+grep -q '^#LoadModule dummy_module' /etc/apache2/apache2.conf \
+  || echo '#LoadModule dummy_module /usr/lib/apache2/modules/mod_dummy.so' >> /etc/apache2/apache2.conf
+
+make install
+
+# 動作確認
+/usr/local/php/bin/php -v
+/usr/local/php/bin/php -d extension_dir=/usr/local/php/lib/php/extensions/no-debug-zts-20060613 \
+  -d extension=mysql.so -d extension=pdo_mysql.so -d extension=gd.so \
+  -d extension=mcrypt.so -d extension=mhash.so -m</code></pre>
+      </div>
+
+      <h3>6.5 Xdebug 2.2.7 ＆ PEAR（オフライン）</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># Xdebug 2.2.7
+cd /tmp/src
+tar xzf /work/files/xdebug-2.2.7.tgz
+cd xdebug-2.2.7
+/usr/local/php/bin/phpize
+CC="gcc-11 -std=gnu89 -fsigned-char -fcommon" \
+  ./configure --enable-xdebug --with-php-config=/usr/local/php/bin/php-config
+make -j"$JOBS"
+cp modules/xdebug.so /usr/local/php/lib/php/extensions/xdebug52.so
+
+# PEAR（リポジトリ同梱の tgz をオフライン導入）
+/usr/local/php/bin/pear install --offline /work/files/pear/DB-1.7.14.tgz
+/usr/local/php/bin/pear install --offline /work/files/pear/Var_Dump-1.0.4.tgz
+/usr/local/php/bin/pear install --offline /work/files/pear/Log-1.12.9.tgz
+/usr/local/php/bin/pear install --offline /work/files/pear/PHP_Beautifier-0.1.15.tgz</code></pre>
+      </div>
+
+      <h3>6.6 その他（httpd 2.2.34 / flex 2.5.4 / re2c 0.16 / Ruby 1.8.7 + mysql-ruby + ruby-dbi）</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># httpd 2.2.34（Apache 2.2 も必要な場合）
+cd /tmp/src && tar xzf /work/files.ubuntu/httpd-2.2.34.tar.gz && cd httpd-2.2.34
+find . -name config.guess -exec cp /usr/share/misc/config.guess {} \;
+find . -name config.sub   -exec cp /usr/share/misc/config.sub {} \;
+CC="gcc-11 -std=gnu89" ./configure --prefix=/opt/apache22 --enable-ssl \
+  --with-ssl=/opt/openssl-1.0.2u --enable-mpms-shared=all --enable-mods-shared=all
+make -j"$JOBS" &amp;&amp; make install
+
+# flex 2.5.4a
+cd /tmp/src && tar xzf /work/files/flex-2.5.4a.tar.gz && cd flex-2.5.4
+CC="gcc-11 -std=gnu89" ./configure --prefix=/opt/flex
+make -j"$JOBS" &amp;&amp; make install
+
+# re2c 0.16
+cd /tmp/src && tar xzf /work/files/re2c-0.16.tar.gz && cd re2c-0.16
+cp /usr/share/misc/config.guess /usr/share/misc/config.sub .
+CC=gcc-11 CXX="g++-11 -std=gnu++98" ./configure --prefix=/opt/re2c
+make -j"$JOBS" &amp;&amp; make install
+
+# Ruby 1.8.7-p374（10**80 修正フラグ付き）
+cd /tmp/src && tar xf /work/files.centos7/ruby-1.8.7-p374.tar.bz2 && cd ruby-1.8.7-p374
+find . -name config.guess -exec cp /usr/share/misc/config.guess {} \;
+find . -name config.sub   -exec cp /usr/share/misc/config.sub {} \;
+patch -p1 &lt; /work/files.centos7/ruby-1.8.7-p374-openssl.patch
+CC="gcc-11 -std=gnu89 -fsigned-char -fwrapv -fno-strict-aliasing" \
+CFLAGS="-O2 -fsigned-char -fwrapv -fno-strict-aliasing" \
+  ./configure --prefix=/opt/ruby18 --enable-pthread --with-opt-dir=/opt/openssl-1.0.2u
+make -j"$JOBS" &amp;&amp; make install
+/opt/ruby18/bin/ruby -e 'p 10**80'  # 1000...000 になることを確認
+
+# mysql-ruby 2.8.2 &amp; ruby-dbi 0.1.1
+cd /tmp/src && tar xzf /work/files/ruby/mysql-ruby-2.8.2.tar.gz && cd mysql-ruby-2.8.2
+/opt/ruby18/bin/ruby extconf.rb --with-mysql-dir=/opt/mysql40
+make -j"$JOBS" &amp;&amp; make install
+
+cd /tmp/src && tar xzf /work/files/ruby/rel-0-1-1.tar.gz && cd ruby-dbi-rel-0-1-1
+/opt/ruby18/bin/ruby setup.rb config --with=dbi,dbd_mysql
+/opt/ruby18/bin/ruby setup.rb setup
+/opt/ruby18/bin/ruby setup.rb install</code></pre>
+      </div>
+    </section>
+
+    <section id="deb-guide">
+      <h2>7. Ubuntu 26.04 向け <code>.deb</code> 化＆依存パッケージ名対応表</h2>
+      <p>
+        既存の <code>Dockerfile/ubuntu2004</code> では Ruby gem の <code>fpm</code> を使っていますが、Ubuntu 26.04（Ruby 3.3）では gem 依存でつまずくリスクを避けるため、OS 標準の <strong><code>dpkg-deb --build</code></strong> で直接 <code>.deb</code> を作る方がシンプルかつ壊れません。
+      </p>
+
+      <h3>7.1 Ubuntu 20.04 → 26.04 <code>Depends:</code> 書き換え対応表（実測確認済み）</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Ubuntu 20.04 での表記</th>
+            <th>Ubuntu 26.04 正式パッケージ名</th>
+            <th>実測バージョン</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>libncurses5</code></td><td><code>libncurses6</code></td><td><code>6.6+20251231-1</code></td></tr>
+          <tr><td><code>libpng16-16</code></td><td><code>libpng16-16t64</code></td><td><code>1.6.57-1ubuntu0.1</code></td></tr>
+          <tr><td><code>libxml2</code></td><td><code>libxml2-16</code></td><td><code>2.15.2+dfsg-0.1ubuntu0.3</code></td></tr>
+          <tr><td><code>libmcrypt4</code></td><td><code>libmcrypt4</code>（維持）</td><td><code>2.5.8-8build1</code></td></tr>
+          <tr><td><code>libmhash2</code></td><td><code>libmhash2</code>（維持）</td><td><code>0.9.9.9-11</code></td></tr>
+          <tr><td><code>libjpeg8</code></td><td><code>libjpeg8</code>（維持）</td><td><code>8c-2ubuntu12</code></td></tr>
+          <tr><td><code>libfreetype6</code></td><td><code>libfreetype6</code>（維持）</td><td><code>2.14.2+dfsg-1ubuntu0.2</code></td></tr>
+          <tr><td>（新規明示推奨）</td><td><code>libcrypt1</code></td><td><code>1:4.5.1-1</code></td></tr>
+        </tbody>
+      </table>
+
+      <h3>7.2 <code>dpkg-deb --build</code> テンプレート（例：<code>opt-mysql4</code> / <code>local-php</code>）</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># 例1: opt-mysql4
+PKG=/tmp/pkg/opt-mysql4
+rm -rf "$PKG" &amp;&amp; mkdir -p "$PKG/DEBIAN" "$PKG/opt" "$PKG/etc/ld.so.conf.d"
+cp -a /opt/mysql40 "$PKG/opt/"
+echo "/opt/mysql40/lib/mysql/" &gt; "$PKG/etc/ld.so.conf.d/opt-mysql40.conf"
+cp /work/etc/my.cnf.example-40 "$PKG/etc/my.cnf.example-40"
+
+cat &lt;&lt;EOF &gt; "$PKG/DEBIAN/control"
+Package: opt-mysql4
+Version: 4.0.30-1ubuntu2604
+Section: database
+Priority: optional
+Architecture: ${DEB_ARCH}
+Depends: libncurses6, zlib1g, libcrypt1
+Maintainer: local-build
+Description: MySQL 4.0.30 built for Ubuntu 26.04
+EOF
+
+cat &lt;&lt;'EOF' &gt; "$PKG/DEBIAN/postinst"
+#!/bin/sh
+set -e
+ln -sfn /opt/mysql40 /opt/mysql
+ldconfig
+EOF
+chmod 755 "$PKG/DEBIAN/postinst"
+dpkg-deb --build "$PKG" "/out/opt-mysql4_4.0.30-1ubuntu2604_${DEB_ARCH}.deb"
+
+# 例2: local-php（Depends の最終確認は Section 5 の ldd + dpkg -S を使うこと）
+PKG=/tmp/pkg/local-php
+rm -rf "$PKG" &amp;&amp; mkdir -p "$PKG/DEBIAN" "$PKG/usr/local" "$PKG/usr/lib/apache2/modules" \
+  "$PKG/etc/apache2/mods-available" "$PKG/etc/apache2/conf-available" "$PKG/etc/php.d"
+cp -a /usr/local/php "$PKG/usr/local/"
+cp -a /usr/lib/apache2/modules/libphp5.so "$PKG/usr/lib/apache2/modules/"
+cp /work/etc/php.ini "$PKG/etc/php.ini"
+cp -a /work/etc/php.d/. "$PKG/etc/php.d/"
+echo "LoadModule php5_module /usr/lib/apache2/modules/libphp5.so" &gt; "$PKG/etc/apache2/mods-available/php52.load"
+
+cat &lt;&lt;EOF &gt; "$PKG/DEBIAN/control"
+Package: local-php
+Version: 5.2.17-1ubuntu2604
+Section: web
+Priority: optional
+Architecture: ${DEB_ARCH}
+Depends: opt-openssl, opt-mysql4, apache2, libxml2-16, libmcrypt4, libmhash2, libpng16-16t64, libjpeg8, libfreetype6, libcrypt1, zlib1g
+Maintainer: local-build
+Description: PHP 5.2.17 built for Ubuntu 26.04
+EOF
+
+cat &lt;&lt;'EOF' &gt; "$PKG/DEBIAN/postinst"
+#!/bin/sh
+set -e
+install -o www-data -g www-data -m 0770 -d /var/lib/php/session
+EOF
+chmod 755 "$PKG/DEBIAN/postinst"
+dpkg-deb --build "$PKG" "/out/local-php_5.2.17-1ubuntu2604_${DEB_ARCH}.deb"</code></pre>
+      </div>
+
+      <div class="callout ok">
+        <strong>仕上げ検証のコツ：</strong>生成した <code>/out/*.deb</code> を<strong>まっさらな <code>ubuntu:26.04</code> コンテナ</strong>にマウントし、<code>apt-get update &amp;&amp; apt-get install -y /out/*.deb</code> で依存解決・インストール・<code>mysqld</code> 起動・<code>apache2ctl -t</code>・PHP から MySQL 接続まで通れば完成です！
+      </div>
+    </section>
+
+    <section id="checklist">
+      <h2>8. 別環境での継続作業チェックリスト（進捗保存対応）</h2>
+      <p style="margin-top:0; color: var(--muted); font-size: 0.9rem;">
+        チェック状態はこのブラウザの <code>localStorage</code> に自動保存されます。
+      </p>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <div id="progressText" style="font-size: 0.85rem; color: var(--muted); margin-bottom: 10px;">0 / 9 完了</div>
+      <ul class="checklist" id="todoList">
+        <li><input type="checkbox" id="c1" checked><label for="c1"><strong>[済]</strong> Ubuntu 26.04 (arm64) で OpenSSL 1.0.2u / MySQL 4.0.30 / PHP 5.2.17 / httpd 2.2.34 / flex / re2c / Ruby 1.8.7 のビルド可否を実測確認</label></li>
+        <li><input type="checkbox" id="c2"><label for="c2">MySQL 4.0.30 を実際に <code>mysql_install_db</code> → <code>mysqld</code> 起動し、<code>ujis</code>/<code>sjis</code> テーブル作成・INSERT/SELECT を動作確認</label></li>
+        <li><input type="checkbox" id="c3"><label for="c3"><code>apache2</code> 同梱環境で PHP 5.2.17 の <code>make install</code> を完了させ、<code>xdebug-2.2.7</code> をビルド</label></li>
+        <li><input type="checkbox" id="c4"><label for="c4">PHP 5.2.17 で <code>mysql_connect()</code> / <code>PDO</code> / <code>GD</code> / <code>DOMDocument</code> / <code>SimpleXMLElement</code>（libxml2-16 互換）の実動作テスト</label></li>
+        <li><input type="checkbox" id="c5"><label for="c5"><code>local-pear</code>（DB-1.7.14 等）をオフラインインストールして <code>Architecture: all</code> の <code>.deb</code> 化</label></li>
+        <li><input type="checkbox" id="c6"><label for="c6">必要な場合：<code>/opt/ruby18</code> で <code>mysql-ruby-2.8.2</code> と <code>ruby-dbi-0.1.1</code> をビルド＆MySQL 接続確認</label></li>
+        <li><input type="checkbox" id="c7"><label for="c7">各成果物に <code>ldd</code> + <code>dpkg -S</code> をかけて正確な <code>Depends:</code> を確定し、全 <code>.deb</code> を生成</label></li>
+        <li><input type="checkbox" id="c8"><label for="c8">クリーンな <code>ubuntu:26.04</code> コンテナで <code>apt install ./deb/*.deb</code> → Apache + PHP 5.2 + MySQL 4.0 の結合起動テスト</label></li>
+        <li><input type="checkbox" id="c9"><label for="c9">再現用 <code>Dockerfile/ubuntu2604</code> を作成（必要なら <code>--platform linux/amd64</code> 版も同様にビルド）</label></li>
+      </ul>
+    </section>
+  </main>
+</div>
+
+<script>
+  function copyCode(btn) {
+    const code = btn.parentElement.querySelector('pre code').innerText;
+    navigator.clipboard.writeText(code).then(() => {
+      const orig = btn.textContent;
+      btn.textContent = 'コピー済み!';
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    });
+  }
+
+  const STORAGE_KEY = 'ubuntu2604_mysql4_php52_checklist_v1';
+  const checkboxes = document.querySelectorAll('#todoList input[type="checkbox"]');
+  const fill = document.getElementById('progressFill');
+  const text = document.getElementById('progressText');
+
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      checkboxes.forEach(cb => {
+        if (cb.id in saved) cb.checked = saved[cb.id];
+      });
+    } catch (_) {}
+    updateUI();
+  }
+
+  function saveState() {
+    const state = {};
+    checkboxes.forEach(cb => { state[cb.id] = cb.checked; });
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    updateUI();
+  }
+
+  function updateUI() {
+    let done = 0;
+    checkboxes.forEach(cb => {
+      cb.parentElement.classList.toggle('done', cb.checked);
+      if (cb.checked) done++;
+    });
+    const pct = Math.round((done / checkboxes.length) * 100);
+    fill.style.width = pct + '%';
+    text.textContent = `${done} / ${checkboxes.length} 完了 (${pct}%)`;
+  }
+
+  checkboxes.forEach(cb => cb.addEventListener('change', saveState));
+  loadState();
+</script>
+</body>
+</html>

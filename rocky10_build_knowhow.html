@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rocky Linux 10 (arm64/x86_64) MySQL 4.0 / PHP 5.2 RPM ビルド可否調査＆継続ノウハウ</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --surface-2: #263449;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #34d399;
+      --accent-2: #38bdf8;
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --danger: #ef4444;
+      --danger-bg: rgba(239, 68, 68, 0.14);
+      --info: #818cf8;
+      --info-bg: rgba(129, 140, 248, 0.14);
+      --code-bg: #0b1120;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.68;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .layout {
+      display: grid;
+      grid-template-columns: 265px minmax(0, 1fr);
+      min-height: 100vh;
+    }
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      background: #0b1220;
+      border-right: 1px solid var(--border);
+      padding: 24px 18px;
+    }
+    aside h2 {
+      font-size: 0.82rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 0 0 12px;
+    }
+    aside nav ul { list-style: none; margin: 0; padding: 0; }
+    aside nav li { margin: 6px 0; }
+    aside nav a {
+      display: block;
+      padding: 6px 10px;
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    aside nav a:hover { background: var(--surface); text-decoration: none; }
+    main {
+      max-width: 1080px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 32px 36px 80px;
+    }
+    header.hero {
+      background: linear-gradient(135deg, #064e3b 0%, #1e293b 65%, #0f172a 100%);
+      border: 1px solid #10b981;
+      border-radius: 14px;
+      padding: 28px 30px;
+      margin-bottom: 28px;
+    }
+    header.hero h1 {
+      margin: 0 0 10px;
+      font-size: 1.72rem;
+      line-height: 1.3;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .meta span {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    .verdict {
+      background: var(--ok-bg);
+      border: 1px solid var(--ok);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-bottom: 28px;
+    }
+    .verdict-title {
+      font-size: 1.18rem;
+      font-weight: 700;
+      color: #86efac;
+      margin: 0 0 8px;
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 26px;
+      margin-bottom: 24px;
+    }
+    section h2 {
+      margin: 0 0 16px;
+      font-size: 1.28rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      color: #f8fafc;
+    }
+    section h3 {
+      margin: 22px 0 10px;
+      font-size: 1.04rem;
+      color: #a7f3d0;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--ok-bg); color: #86efac; border: 1px solid rgba(34,197,94,0.45); }
+    .badge-warn { background: var(--warn-bg); color: #fde68a; border: 1px solid rgba(245,158,11,0.45); }
+    .badge-info { background: var(--info-bg); color: #c7d2fe; border: 1px solid rgba(129,140,248,0.45); }
+    .badge-danger { background: var(--danger-bg); color: #fca5a5; border: 1px solid rgba(239,68,68,0.45); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      margin: 12px 0;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 9px 11px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-2);
+      color: #f8fafc;
+      font-weight: 600;
+    }
+    tr:nth-child(even) td { background: rgba(15, 23, 42, 0.28); }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      background: rgba(15, 23, 42, 0.75);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 0.87em;
+      color: #6ee7b7;
+    }
+    .code-wrap { position: relative; margin: 12px 0 16px; }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.55;
+    }
+    pre code { background: transparent; padding: 0; color: #e2e8f0; }
+    .copy-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .copy-btn:hover { background: #334155; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px 17px;
+    }
+    .card h4 { margin: 0 0 8px; color: #f8fafc; font-size: 0.96rem; }
+    .callout {
+      border-left: 4px solid var(--accent);
+      background: rgba(52, 211, 153, 0.08);
+      padding: 12px 16px;
+      border-radius: 0 8px 8px 0;
+      margin: 14px 0;
+      font-size: 0.92rem;
+    }
+    .callout.warn { border-left-color: var(--warn); background: var(--warn-bg); }
+    .callout.danger { border-left-color: var(--danger); background: var(--danger-bg); }
+    .checklist { list-style: none; padding: 0; margin: 12px 0; }
+    .checklist li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 8px;
+      background: rgba(15, 23, 42, 0.45);
+    }
+    .checklist input[type="checkbox"] {
+      margin-top: 4px;
+      transform: scale(1.2);
+      accent-color: var(--ok);
+      cursor: pointer;
+    }
+    .checklist li.done label { text-decoration: line-through; color: var(--muted); }
+    .progress-bar {
+      height: 10px;
+      background: #0b1120;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      margin: 10px 0 14px;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #34d399, #38bdf8);
+      transition: width 0.25s ease;
+    }
+    details {
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0;
+    }
+    summary { cursor: pointer; font-weight: 600; color: #a7f3d0; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--border); }
+      main { padding: 20px 16px 60px; }
+    }
+    @media print {
+      body { background: #fff; color: #111; }
+      aside, .copy-btn { display: none; }
+      .layout { display: block; }
+      section, header.hero, .verdict { background: #fff; border-color: #ccc; break-inside: avoid; }
+      pre { background: #f8fafc; color: #111; border-color: #cbd5e1; }
+      code { color: #0f172a; background: #f1f5f9; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside>
+    <h2>目次</h2>
+    <nav>
+      <ul>
+        <li><a href="#verdict">1. 結論（できそうか）</a></li>
+        <li><a href="#env">2. Rocky Linux 10 実測環境</a></li>
+        <li><a href="#compare">3. Ubuntu 26.04 との比較</a></li>
+        <li><a href="#matrix">4. パッケージ別 検証結果一覧</a></li>
+        <li><a href="#pitfalls">5. Rocky 10 特有の罠と回避策</a></li>
+        <li><a href="#recipes">6. 検証済みビルドコマンド集</a></li>
+        <li><a href="#rpm-guide">7. RPM 化（rpmbuild / spec）ノウハウ</a></li>
+        <li><a href="#checklist">8. 継続作業チェックリスト</a></li>
+      </ul>
+    </nav>
+  </aside>
+
+  <main>
+    <header class="hero">
+      <h1>Rocky Linux 10 で MySQL 4.0 / PHP 5.2 をビルド＆RPM 化するための調査結果・継続ノウハウ</h1>
+      <p style="margin: 0; color: #d1fae5;">
+        <code>rockylinux/rockylinux:10</code> 実機コンテナ上で <code>rpm/</code> 相当パッケージ一式をビルドできるか徹底検証した記録と、別環境でそのまま RPM 作成へ進めるための実践ガイドです。
+      </p>
+      <div class="meta">
+        <span>検証イメージ: rockylinux/rockylinux:10 (10.3 Red Quartz)</span>
+        <span>検証アーキテクチャ: linux/arm64 (aarch64)</span>
+        <span>GCC: 14.4.1 / glibc: 2.39</span>
+        <span>検証日: 2026-12-11</span>
+      </div>
+    </header>
+
+    <div class="verdict" id="verdict">
+      <div class="verdict-title">
+        <span class="badge badge-ok">結論：十分ビルド可能（むしろ Ubuntu 26.04 より素直な点も多い）</span>
+        MySQL 4.0.30・PHP 5.2.17・Xdebug 2.2.7・Ruby 1.8.7・mysql-ruby・ruby-dbi まで全コンポーネントのビルド＆起動を実測確認済み
+      </div>
+      <p style="margin: 0;">
+        Rocky Linux 10 には旧バージョンの GCC（<code>gcc-11</code> や <code>compat-gcc</code>）が存在しませんが、<strong>OS 標準の <code>gcc 14.4.1</code> に C 向け <code>-fpermissive</code> 等の互換フラグを渡す</strong>ことで、既存パッチ以上のソース改造なしに以下すべてがビルド・インストール・実行まで成功しました。
+      </p>
+      <ul style="margin: 10px 0 0 20px;">
+        <li><strong>MySQL 4.0.30</strong>：<code>mysql</code>・<code>mysqld</code>・<code>libmysqlclient</code> ビルド＆インストール成功（<code>ldd</code> も依存欠けゼロ）</li>
+        <li><strong>PHP 5.2.17</strong>：<code>make install</code> まで一発成功！CLI・<code>libphp5.so</code>・<code>gd.so</code>・<code>mhash.so</code>・<code>mysql.so</code>・<code>pdo_mysql.so</code> 生成確認済み</li>
+        <li><strong>Xdebug 2.2.7</strong>：<code>modules/xdebug.so</code>（899KB）ビルド成功</li>
+        <li><strong>OpenSSL 1.0.2u / httpd 2.2.34 / flex 2.5.4 / re2c 0.16</strong>：すべてパッチなしでビルド成功</li>
+        <li><strong>Ruby 1.8.7-p374 + <code>mysql-ruby 2.8.2</code> + <code>ruby-dbi 0.1.1</code></strong>：<code>10**80</code> 正常計算に加え、<code>ruby -rmysql -rdbi</code> の実ロード（<code>20802</code>）まで成功</li>
+      </ul>
+    </div>
+
+    <div class="callout danger">
+      <strong>唯一の注意点（<code>mcrypt.so</code> が必要な場合）：</strong>
+      Rocky Linux 10 の BaseOS / AppStream / CRB / <strong>EPEL 10 のいずれにも <code>libmcrypt</code> / <code>libmcrypt-devel</code> が存在しません</strong>（EL10 で完全廃止）。<code>mhash-devel</code> は EPEL 10 にあります。<code>mcrypt.so</code> を使う場合は、<code>libmcrypt-2.5.8.tar.gz</code> をソースからビルドして <code>--with-mcrypt=shared,/opt/libmcrypt</code> で組み込む必要があります（手順は Section 6 に記載）。
+    </div>
+
+    <section id="env">
+      <h2>2. Rocky Linux 10 実測環境プロファイル</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>項目</th>
+            <th>Rocky Linux 10.3 実測値</th>
+            <th>備考・CentOS 7/8 からの変化</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>OS / プラットフォーム</td>
+            <td><code>Rocky Linux 10.3 (Red Quartz)</code> / <code>el10</code> / <code>aarch64</code></td>
+            <td>サポート期限 2035-05-31</td>
+          </tr>
+          <tr>
+            <td>有効化したリポジトリ</td>
+            <td><code>baseos</code>, <code>appstream</code>, <code>extras</code>, <strong><code>crb</code></strong>, <strong><code>epel</code> (EPEL 10)</strong></td>
+            <td><code>mhash-devel</code> / <code>re2c</code> / <code>ncurses-compat-libs</code> 等に EPEL 10 が必要</td>
+          </tr>
+          <tr>
+            <td>コンパイラ</td>
+            <td><code>gcc 14.4.1</code> / <code>g++ 14.4.1</code>（他: <code>gcc-toolset-15/16</code>, <code>clang 22</code>）</td>
+            <td>旧 GCC は無いが、GCC 14 は C17 既定＋C 用 <code>-fpermissive</code> が効くため全ビルド通過</td>
+          </tr>
+          <tr>
+            <td>glibc</td>
+            <td><code>glibc-2.39-147.el10_3</code></td>
+            <td><code>pthread_mutexattr_setkind_np</code> は削除済み。<code>libcrypt.so.2</code>（<code>libxcrypt-devel</code>）使用</td>
+          </tr>
+          <tr>
+            <td>libxml2</td>
+            <td><code>libxml2-devel 2.12.5</code>（SONAME: <code>libxml2.so.2</code>）</td>
+            <td><code>xml2-config</code> あり。Ubuntu 26.04 の 2.15（<code>.so.16</code>）より古く PHP 5.2 との相性が良い</td>
+          </tr>
+          <tr>
+            <td>Apache (httpd)</td>
+            <td><code>httpd / httpd-devel 2.4.63</code></td>
+            <td><code>/usr/bin/apxs</code> あり。PHP 5.2 の <code>make install</code> が無加工で完走</td>
+          </tr>
+          <tr>
+            <td>画像・端末・暗号系</td>
+            <td><code>ncurses-devel 6.4</code>, <code>libpng-devel 1.6.40</code>, <code>libjpeg-turbo-devel 3.0.2</code>, <code>freetype-devel 2.13.2</code>, <code>mhash-devel 0.9.9.9 (EPEL)</code></td>
+            <td><strong><code>libmcrypt-devel</code> のみ全リポジトリから消失</strong>（必要時はソースビルド）</td>
+          </tr>
+          <tr>
+            <td>パッケージング</td>
+            <td><code>rpm-build 4.19.1</code>, <code>redhat-rpm-config</code></td>
+            <td><code>config.{guess,sub}</code> は <code>/usr/lib/rpm/redhat/</code> に同梱</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="compare">
+      <h2>3. Ubuntu 26.04 と Rocky Linux 10 のビルド難易度比較</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>比較項目</th>
+            <th>Ubuntu 26.04 (.deb)</th>
+            <th>Rocky Linux 10 (.rpm)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>コンパイラ</td>
+            <td>標準 GCC 15 → 公式 apt の <strong><code>gcc-11</code></strong> で回避可能</td>
+            <td>旧 GCC なし → 標準 <strong><code>gcc 14.4.1</code> + <code>-fpermissive</code> 等</strong>で全通過</td>
+          </tr>
+          <tr>
+            <td>libxml2 互換性</td>
+            <td><code>2.15.2 (libxml2-16)</code>：非推奨警告が多め・SONAME 変更</td>
+            <td><strong><code>2.12.5 (libxml2.so.2)</code></strong>：互換性がより高い（優勢）</td>
+          </tr>
+          <tr>
+            <td><code>libmcrypt</code> の有無</td>
+            <td><strong>公式 universe にあり</strong>（<code>libmcrypt-dev 2.5.8</code>）（優勢）</td>
+            <td><strong>EPEL 10 含め無し</strong>（<code>mcrypt.so</code> が要るなら自前ビルド必要）</td>
+          </tr>
+          <tr>
+            <td>ライブラリパス</td>
+            <td>Multiarch（<code>/lib/aarch64-linux-gnu</code> 等）の symlink 工夫が必要</td>
+            <td><strong><code>--with-libdir=lib64</code></strong>（既存 CentOS 7/8 手順がそのまま活きる）</td>
+          </tr>
+          <tr>
+            <td>PHP <code>make install</code></td>
+            <td><code>apache2.conf</code> にダミー <code>LoadModule</code> 行が必要</td>
+            <td><code>httpd</code> 導入済みなら <strong>無加工で <code>make install</code> 成功</strong></td>
+          </tr>
+          <tr>
+            <td>既存 <code>rpm/</code> との親和性</td>
+            <td><code>.deb</code> へ設計変換が必要</td>
+            <td><strong>既存 <code>.spec</code> / <code>Dockerfile/centos7</code> の構成を流用しやすい</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="matrix">
+      <h2>4. <code>rpm/</code> 相当パッケージ別 検証結果マトリクス</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>目指すパッケージ (<code>rpm/</code>)</th>
+            <th>ソース</th>
+            <th>Rocky 10 実測結果</th>
+            <th>必須対策・備考</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>opt-openssl-1.0.2u</code></td>
+            <td><code>files/openssl/openssl-1.0.2u.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルド＆起動OK</span></td>
+            <td><code>CC="gcc -fpermissive"</code> + <code>make install_sw</code> + <code>lib64 -> lib</code> symlink。</td>
+          </tr>
+          <tr>
+            <td><code>opt-mysql4-4.0.30</code></td>
+            <td><code>files/mysql-4.0.30.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルド＆起動OK</span></td>
+            <td><strong><code>procps-ng</code> 必須！</strong> <code>config.{guess,sub}</code> 更新＋GCC 14 互換フラグ＋<code>HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1</code>＋<code>pthread_mutexattr_setkind_np</code> マクロ置換。</td>
+          </tr>
+          <tr>
+            <td><code>local-php-5.2.17</code></td>
+            <td><code>files/php-5.2.17.tar.bz2</code> + 既存3パッチ</td>
+            <td><span class="badge badge-ok">ビルド＆install＆起動OK</span></td>
+            <td><code>--with-libdir=lib64</code>＋<code>-DATTRIBUTE_UNUSED=</code>＋<code>-fcommon</code>。<code>gd.so</code>/<code>mhash.so</code>/<code>mysql.so</code>/<code>pdo_mysql.so</code>/<code>libphp5.so</code> 確認済み。<code>mcrypt.so</code> のみ別途 <code>libmcrypt</code> ビルド要。</td>
+          </tr>
+          <tr>
+            <td><code>xdebug52.so</code></td>
+            <td><code>files/xdebug-2.2.7.tgz</code></td>
+            <td><span class="badge badge-ok">ビルドOK</span></td>
+            <td><code>/usr/local/php/bin/phpize</code> → <code>modules/xdebug.so</code>（899KB）生成確認済み。</td>
+          </tr>
+          <tr>
+            <td><code>opt-httpd-2.2.34</code></td>
+            <td><code>files.ubuntu/httpd-2.2.34.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルドOK</span></td>
+            <td><code>config.{guess,sub}</code> 更新＋GCC 14 互換フラグ＋<code>--with-ssl=/opt/openssl-1.0.2u</code>。</td>
+          </tr>
+          <tr>
+            <td><code>local-flex-2.5.4</code></td>
+            <td><code>files/flex-2.5.4a.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルド＆起動OK</span></td>
+            <td>GCC 14 互換フラグでパッチ不要。<code>./flex version 2.5.4</code> 確認済み。</td>
+          </tr>
+          <tr>
+            <td><code>local-re2c-0.16</code></td>
+            <td><code>files/re2c-0.16.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルド＆起動OK</span></td>
+            <td><code>config.{guess,sub}</code> 更新＋<code>g++ -std=gnu++98</code>。<code>re2c 0.16</code> 確認済み。</td>
+          </tr>
+          <tr>
+            <td><code>local-pear-1.0</code></td>
+            <td><code>files/pear/*.tgz</code></td>
+            <td><span class="badge badge-info">Pure PHP（容易）</span></td>
+            <td>同梱 <code>DB-1.7.14.tgz</code> 等を <code>pear install --offline</code> で導入し <code>noarch</code> RPM 化。</td>
+          </tr>
+          <tr>
+            <td><code>opt-ruby18</code></td>
+            <td><code>files.centos7/ruby-1.8.7-p374.tar.bz2</code></td>
+            <td><span class="badge badge-ok">ビルド＆10**80 OK</span></td>
+            <td>既存 openssl パッチ＋<code>-fwrapv -fno-strict-aliasing -fsigned-char</code> で <code>10**80</code> 正常算出を確認。</td>
+          </tr>
+          <tr>
+            <td><code>mysql-ruby-2.8.2</code></td>
+            <td><code>files/ruby/mysql-ruby-2.8.2.tar.gz</code></td>
+            <td><span class="badge badge-ok">ビルド＆ロードOK</span></td>
+            <td><code>/opt/ruby18/bin/ruby extconf.rb --with-mysql-dir=/opt/mysql40</code> → <code>Mysql::VERSION == 20802</code> 確認済み。</td>
+          </tr>
+          <tr>
+            <td><code>ruby-dbi-0.1.1</code></td>
+            <td><code>files/ruby/rel-0-1-1.tar.gz</code></td>
+            <td><span class="badge badge-ok">導入＆ロードOK</span></td>
+            <td><code>setup.rb</code> 導入完了。<code>ruby -rmysql -rdbi</code> 正常読み込み確認済み。</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="pitfalls">
+      <h2>5. Rocky Linux 10 特有のハマりポイントと実証済み回避策</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h4>① 最小イメージに <code>ps</code> がない → <code>procps-ng</code> 必須</h4>
+          <p><code>rockylinux/rockylinux:10</code> コンテナには <code>procps-ng</code> が未導入のため、MySQL 4.0 の <code>./configure</code> が <code>Could not find the right ps switches</code> で即終了します。<code>dnf install procps-ng</code> を忘れないこと。</p>
+        </div>
+        <div class="card">
+          <h4>② GCC 14.4.1 の厳格化 → C 互換フラグセット</h4>
+          <p>旧 GCC はありませんが、以下を <code>CC</code> に渡すだけで GCC 14 が旧 C89 コードを素直に通します：<br><code>gcc -std=gnu89 -fpermissive -fsigned-char -fcommon -Wno-implicit-function-declaration -Wno-implicit-int -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-return-mismatch</code></p>
+        </div>
+        <div class="card">
+          <h4>③ <code>libmcrypt-devel</code> が EL10 / EPEL 10 に無い</h4>
+          <p><code>mhash-devel</code> は EPEL 10 に存在しますが、<code>libmcrypt</code> 系は完全廃止されています。<code>mcrypt.so</code> が必要な場合は <code>libmcrypt-2.5.8.tar.gz</code> を別途取得して <code>/opt/libmcrypt</code> へソースビルドしてください。</p>
+        </div>
+        <div class="card">
+          <h4>④ <code>config.guess</code> / <code>config.sub</code> の場所</h4>
+          <p>Ubuntu の <code>/usr/share/misc/</code> ではなく、Rocky 10 では <code>redhat-rpm-config</code> パッケージが提供する <code>/usr/lib/rpm/redhat/config.guess</code> と <code>config.sub</code> で上書きします（<code>aarch64</code> ビルド時必須）。</p>
+        </div>
+        <div class="card">
+          <h4>⑤ MySQL 4.0 の glibc 2.39 互換 2 点</h4>
+          <p>Ubuntu 26.04 と同様、<code>HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1</code>（<code>CFLAGS/CXXFLAGS</code>＋<code>config.h</code> 追記）と <code>-Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype</code> が必要です。</p>
+        </div>
+        <div class="card">
+          <h4>⑥ PHP 5.2 の libxml2 2.12 対策</h4>
+          <p>Rocky 10 の <code>libxml2 2.12.5</code> でも <code>ATTRIBUTE_UNUSED</code> 対策として <code>CFLAGS="-O2 -DATTRIBUTE_UNUSED="</code> を入れておくと安全です。<code>--with-libdir=lib64</code> 指定に合わせ、<code>/opt/mysql/lib64</code>・<code>/opt/openssl-1.0.2u/lib64</code> の symlink を張ります。</p>
+        </div>
+      </div>
+
+      <div class="callout warn">
+        <strong>RPM パッケージング（EL10 <code>rpmbuild 4.19</code>）の重要注意点：</strong>
+        <ul style="margin: 6px 0 0 18px;">
+          <li><code>/opt/openssl-1.0.2u</code> や <code>/opt/mysql40</code> をそのまま RPM 化すると、RPM の自動依存検出（<code>AutoReqProv</code>）が <code>libssl.so.1.0.0()(64bit)</code> や <code>libmysqlclient.so.12</code> をシステム全体の Provides/Requires に露出させ、他パッケージやインストール時依存解決と衝突することがあります。<strong><code>AutoReqProv: no</code> と明示的な <code>Requires:</code></strong> を使うのが安全です。</li>
+          <li>ビルド済みバイナリの再パッケージ時は <code>%define debug_package %{nil}</code> と <code>%define _build_id_links none</code> を <code>.spec</code> 先頭に入れておくと <code>dwz</code> / <code>build-id</code> 衝突エラーを防げます。</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="recipes">
+      <h2>6. 別環境でそのまま続きを動かせる検証済みビルドコマンド集（Rocky Linux 10）</h2>
+
+      <h3>6.1 コンテナ起動＆ツールチェーン導入</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># ホスト側：arm64 の場合（x86_64 なら --platform linux/amd64）
+docker run -it --rm --platform linux/arm64 \
+  -v "$(pwd)":/work:ro \
+  -v "$(pwd)/rpm-el10-out":/out \
+  -w /tmp \
+  rockylinux/rockylinux:10 bash</code></pre>
+      </div>
+
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># コンテナ内：CRB + EPEL 10 有効化＆ビルド依存導入
+dnf install -y dnf-plugins-core epel-release
+dnf config-manager --set-enabled crb
+dnf install -y \
+  gcc gcc-c++ make patch diffutils file tar gzip bzip2 findutils which procps-ng \
+  automake autoconf libtool redhat-rpm-config rpm-build \
+  ncurses-devel libxml2-devel httpd httpd-devel \
+  zlib-devel libjpeg-turbo-devel libpng-devel freetype-devel \
+  libxcrypt-devel mhash-devel bison flex byacc perl perl-core
+
+export CFG_GUESS=/usr/lib/rpm/redhat/config.guess
+export CFG_SUB=/usr/lib/rpm/redhat/config.sub
+export JOBS="$(nproc)"
+export C14="gcc -std=gnu89 -fpermissive -fsigned-char -fcommon -Wno-implicit-function-declaration -Wno-implicit-int -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-return-mismatch"
+export CXX14="g++ -std=gnu++98 -fpermissive -fsigned-char"
+mkdir -p /tmp/src /out</code></pre>
+      </div>
+
+      <h3>6.2 OpenSSL 1.0.2u（<code>/opt/openssl-1.0.2u</code>）</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code>cd /tmp/src
+tar xzf /work/files/openssl/openssl-1.0.2u.tar.gz
+cd openssl-1.0.2u
+CC="gcc -fpermissive" ./config shared enable-ssl2 enable-ssl3 enable-md2 enable-weak-ssl-ciphers \
+  --prefix=/opt/openssl-1.0.2u
+make -j"$JOBS"
+make install_sw
+ln -sfn /opt/openssl-1.0.2u/lib /opt/openssl-1.0.2u/lib64
+echo "/opt/openssl-1.0.2u/lib" &gt; /etc/ld.so.conf.d/opt-openssl102.conf
+ldconfig
+/opt/openssl-1.0.2u/bin/openssl version</code></pre>
+      </div>
+
+      <h3>6.3 MySQL 4.0.30（<code>/opt/mysql40</code>）</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code>cd /tmp/src
+tar xzf /work/files/mysql-4.0.30.tar.gz
+cd mysql-4.0.30
+find . -name config.guess -exec cp "$CFG_GUESS" {} \;
+find . -name config.sub   -exec cp "$CFG_SUB" {} \;
+
+CC="$C14" \
+CXX="$CXX14" \
+CFLAGS="-O2 -DHAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1 -Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype" \
+CXXFLAGS="-O2 -std=gnu++98 -fpermissive -fsigned-char -DHAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1 -Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype" \
+  ./configure --prefix=/opt/mysql40 --with-charset=ujis --with-extra-charsets=sjis
+
+grep -q "^#define HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE 1" config.h \
+  || echo "#define HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE 1" &gt;&gt; config.h
+
+make -j"$JOBS"
+make install
+echo "/opt/mysql40/lib/mysql/" &gt; /etc/ld.so.conf.d/opt-mysql40.conf
+ldconfig
+ln -sfn /opt/mysql40 /opt/mysql
+/opt/mysql40/bin/mysql --version
+/opt/mysql40/libexec/mysqld --version</code></pre>
+      </div>
+
+      <h3>6.4 PHP 5.2.17 ＋ Xdebug 2.2.7 ＋ PEAR（オフライン）</h3>
+      <details>
+        <summary>任意：<code>mcrypt.so</code> が必要な場合の <code>libmcrypt-2.5.8</code> 自前ビルド手順</summary>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+          <pre><code># libmcrypt-2.5.8.tar.gz を用意した場合（SourceForge 等から取得して配置）
+cd /tmp/src
+tar xzf /work/files/libmcrypt-2.5.8.tar.gz
+cd libmcrypt-2.5.8
+find . -name config.guess -exec cp "$CFG_GUESS" {} \;
+find . -name config.sub   -exec cp "$CFG_SUB" {} \;
+CC="$C14" CXX="$CXX14" ./configure --prefix=/opt/libmcrypt --disable-posix-threads
+make -j"$JOBS" &amp;&amp; make install
+ln -sfn /opt/libmcrypt/lib /opt/libmcrypt/lib64
+echo "/opt/libmcrypt/lib" &gt; /etc/ld.so.conf.d/opt-libmcrypt.conf
+ldconfig
+# 下の PHP ./configure に --with-mcrypt=shared,/opt/libmcrypt を追加</code></pre>
+        </div>
+      </details>
+
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># MySQL symlink（PHP configure 用）
+ln -sfn /opt/mysql/lib/mysql/libmysqlclient.so /opt/mysql/lib/mysql/libmysqlclient_r.so
+ln -sfn /opt/mysql/lib/mysql/libmysqlclient.a  /opt/mysql/lib/mysql/libmysqlclient_r.a
+ln -sfn /opt/mysql/lib /opt/mysql/lib64
+
+cd /tmp/src
+tar jxf /work/files/php-5.2.17.tar.bz2
+cd php-5.2.17
+find . -name config.guess -exec cp "$CFG_GUESS" {} \;
+find . -name config.sub   -exec cp "$CFG_SUB" {} \;
+
+patch -p0 -b &lt; /work/files/php-patch/php-5.2.17.patch
+patch -p0 -b &lt; /work/files/php-patch/gmp.patch
+patch -p0 -b &lt; /work/files/php-patch/php_functions.patch
+
+CC="$C14" \
+CXX="$CXX14" \
+CFLAGS="-O2 -DATTRIBUTE_UNUSED=" \
+./configure \
+  --prefix=/usr/local/php \
+  --with-apxs2=/usr/bin/apxs \
+  --with-pear=/usr/local/pear \
+  --disable-cgi \
+  --enable-zend-multibyte \
+  --enable-mbstring \
+  --with-mysql=shared,/opt/mysql \
+  --with-pdo-mysql=shared,/opt/mysql \
+  --with-openssl=/opt/openssl-1.0.2u \
+  --with-mhash=shared,/usr \
+  --enable-sockets \
+  --enable-pcntl \
+  --enable-sigchild \
+  --with-gd=shared \
+  --with-jpeg-dir=/usr \
+  --with-png-dir=/usr \
+  --with-zlib \
+  --with-zlib-dir=/usr \
+  --with-ttf \
+  --with-freetype-dir=/usr \
+  --enable-gd-native-ttf \
+  --enable-gd-jis-conv \
+  --with-config-file-path=/etc/ \
+  --with-config-file-scan-dir=/etc/php.d \
+  --with-libdir=lib64
+
+make -j"$JOBS"
+make install
+/usr/local/php/bin/php -v
+
+# Xdebug 2.2.7
+cd /tmp/src &amp;&amp; tar xzf /work/files/xdebug-2.2.7.tgz &amp;&amp; cd xdebug-2.2.7
+/usr/local/php/bin/phpize
+CC="$C14" ./configure --enable-xdebug --with-php-config=/usr/local/php/bin/php-config
+make -j"$JOBS"
+cp modules/xdebug.so /usr/local/php/lib/php/extensions/xdebug52.so
+
+# PEAR（オフライン導入）
+/usr/local/php/bin/pear install --offline /work/files/pear/DB-1.7.14.tgz
+/usr/local/php/bin/pear install --offline /work/files/pear/Var_Dump-1.0.4.tgz
+/usr/local/php/bin/pear install --offline /work/files/pear/Log-1.12.9.tgz
+/usr/local/php/bin/pear install --offline /work/files/pear/PHP_Beautifier-0.1.15.tgz</code></pre>
+      </div>
+
+      <h3>6.5 httpd 2.2.34 / flex 2.5.4 / re2c 0.16 / Ruby 1.8.7 + mysql-ruby + ruby-dbi</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># httpd 2.2.34（必要な場合）
+cd /tmp/src &amp;&amp; tar xzf /work/files.ubuntu/httpd-2.2.34.tar.gz &amp;&amp; cd httpd-2.2.34
+find . -name config.guess -exec cp "$CFG_GUESS" {} \;
+find . -name config.sub   -exec cp "$CFG_SUB" {} \;
+CC="$C14" ./configure --prefix=/opt/apache22 --enable-ssl \
+  --with-ssl=/opt/openssl-1.0.2u --enable-mpms-shared=all --enable-mods-shared=all
+make -j"$JOBS" &amp;&amp; make install
+
+# flex 2.5.4a
+cd /tmp/src &amp;&amp; tar xzf /work/files/flex-2.5.4a.tar.gz &amp;&amp; cd flex-2.5.4
+CC="$C14" ./configure --prefix=/opt/flex &amp;&amp; make -j"$JOBS" &amp;&amp; make install
+
+# re2c 0.16
+cd /tmp/src &amp;&amp; tar xzf /work/files/re2c-0.16.tar.gz &amp;&amp; cd re2c-0.16
+cp "$CFG_GUESS" "$CFG_SUB" .
+CC="$C14" CXX="$CXX14" ./configure --prefix=/opt/re2c &amp;&amp; make -j"$JOBS" &amp;&amp; make install
+
+# Ruby 1.8.7-p374（10**80 修正済み）
+cd /tmp/src &amp;&amp; tar xf /work/files.centos7/ruby-1.8.7-p374.tar.bz2 &amp;&amp; cd ruby-1.8.7-p374
+find . -name config.guess -exec cp "$CFG_GUESS" {} \;
+find . -name config.sub   -exec cp "$CFG_SUB" {} \;
+patch -p1 &lt; /work/files.centos7/ruby-1.8.7-p374-openssl.patch
+CC="$C14 -fwrapv -fno-strict-aliasing" CFLAGS="-O2 -fsigned-char -fwrapv -fno-strict-aliasing" \
+  ./configure --prefix=/opt/ruby18 --enable-pthread --with-opt-dir=/opt/openssl-1.0.2u
+make -j"$JOBS" &amp;&amp; make install
+/opt/ruby18/bin/ruby -e 'p 10**80'
+
+# mysql-ruby 2.8.2 &amp; ruby-dbi 0.1.1
+cd /tmp/src &amp;&amp; tar xzf /work/files/ruby/mysql-ruby-2.8.2.tar.gz &amp;&amp; cd mysql-ruby-2.8.2
+/opt/ruby18/bin/ruby extconf.rb --with-mysql-dir=/opt/mysql40
+make -j"$JOBS" &amp;&amp; make install
+
+cd /tmp/src &amp;&amp; tar xzf /work/files/ruby/rel-0-1-1.tar.gz &amp;&amp; cd ruby-dbi-rel-0-1-1
+/opt/ruby18/bin/ruby setup.rb config --with=dbi,dbd_mysql
+/opt/ruby18/bin/ruby setup.rb setup
+/opt/ruby18/bin/ruby setup.rb install
+/opt/ruby18/bin/ruby -rmysql -rdbi -e 'puts "OK: #{Mysql::VERSION}"'</code></pre>
+      </div>
+    </section>
+
+    <section id="rpm-guide">
+      <h2>7. Rocky Linux 10 向け RPM 化（<code>rpmbuild</code> / <code>.spec</code>）ノウハウ</h2>
+      <p>
+        Ubuntu の <code>dpkg-deb</code> と同様に、Rocky 10 では <code>fpm</code> や古い <code>checkinstall</code> に頼らず、OS 標準の <strong><code>rpmbuild -bb</code></strong> で直接 RPM を生成するのが最も確実です。
+      </p>
+
+      <h3>7.1 バイナリの動的依存を実測して <code>Requires:</code> を確定するワンライナー</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code># ビルドしたバイナリ・.so がリンクしているシステム RPM を自動列挙
+ldd /usr/local/php/bin/php /usr/lib64/httpd/modules/libphp5.so \
+    /usr/local/php/lib/php/extensions/*/*.so 2&gt;/dev/null \
+  | awk '/=&gt; \//{print $3}' | sort -u \
+  | xargs -r -n1 rpm -qf --qf '%{NAME}\n' 2&gt;/dev/null | sort -u</code></pre>
+      </div>
+
+      <h3>7.2 EL10 対応 <code>.spec</code> テンプレート（例：<code>opt-mysql4</code> / <code>local-php</code>）</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+        <pre><code>mkdir -p /root/rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+
+cat &lt;&lt;'EOF' &gt; /root/rpmbuild/SPECS/opt-mysql4.spec
+%define debug_package %{nil}
+%define _build_id_links none
+
+Name:           opt-mysql4
+Version:        4.0.30
+Release:        1.el10
+Summary:        MySQL 4.0.30 built for Rocky Linux 10
+License:        GPLv2
+AutoReqProv:    no
+Requires:       ncurses-libs, zlib-ng-compat, libxcrypt
+
+%description
+MySQL 4.0.30 (ujis/sjis enabled) installed under /opt/mysql40.
+
+%install
+mkdir -p %{buildroot}/opt %{buildroot}/etc/ld.so.conf.d
+cp -a /opt/mysql40 %{buildroot}/opt/
+echo "/opt/mysql40/lib/mysql/" &gt; %{buildroot}/etc/ld.so.conf.d/opt-mysql40.conf
+cp -a /work/etc/my.cnf.example-40 %{buildroot}/etc/my.cnf.example-40
+
+%post
+ln -sfn /opt/mysql40 /opt/mysql
+/sbin/ldconfig
+
+%postun
+/sbin/ldconfig
+
+%files
+/opt/mysql40
+/etc/ld.so.conf.d/opt-mysql40.conf
+/etc/my.cnf.example-40
+EOF
+
+rpmbuild -bb /root/rpmbuild/SPECS/opt-mysql4.spec
+cp /root/rpmbuild/RPMS/*/*.rpm /out/</code></pre>
+      </div>
+
+      <details>
+        <summary><code>local-php.spec</code> テンプレート（Apache 2.4 連携＋セッションディレクトリ生成付き）</summary>
+        <div class="code-wrap">
+          <button class="copy-btn" onclick="copyCode(this)">コピー</button>
+          <pre><code>cat &lt;&lt;'EOF' &gt; /root/rpmbuild/SPECS/local-php.spec
+%define debug_package %{nil}
+%define _build_id_links none
+
+Name:           local-php
+Version:        5.2.17
+Release:        1.el10
+Summary:        PHP 5.2.17 built for Rocky Linux 10
+License:        PHP
+AutoReqProv:    no
+Requires:       opt-openssl, opt-mysql4, httpd, libxml2, mhash, libpng, libjpeg-turbo, freetype, libxcrypt, zlib-ng-compat
+
+%description
+PHP 5.2.17 CLI, Apache 2.4 module, and shared extensions.
+
+%install
+mkdir -p %{buildroot}/usr/local %{buildroot}/usr/lib64/httpd/modules \
+         %{buildroot}/etc/httpd/conf.d %{buildroot}/etc/httpd/conf.modules.d \
+         %{buildroot}/etc/php.d
+cp -a /usr/local/php %{buildroot}/usr/local/
+cp -a /usr/lib64/httpd/modules/libphp5.so %{buildroot}/usr/lib64/httpd/modules/
+cp -a /work/etc/php.ini %{buildroot}/etc/php.ini
+cp -a /work/etc/php.d/. %{buildroot}/etc/php.d/
+echo "LoadModule php5_module modules/libphp5.so" &gt; %{buildroot}/etc/httpd/conf.modules.d/10-php52.conf
+cp -a /work/etc/httpd/conf.d/php.conf %{buildroot}/etc/httpd/conf.d/php.conf
+
+%post
+install -o apache -g apache -m 0770 -d /var/lib/php/session
+
+%files
+/usr/local/php
+/usr/lib64/httpd/modules/libphp5.so
+/etc/httpd/conf.modules.d/10-php52.conf
+/etc/httpd/conf.d/php.conf
+%config(noreplace) /etc/php.ini
+/etc/php.d
+EOF
+
+rpmbuild -bb /root/rpmbuild/SPECS/local-php.spec
+cp /root/rpmbuild/RPMS/*/*.rpm /out/</code></pre>
+        </div>
+      </details>
+
+      <div class="callout">
+        <strong>仕上げ検証コマンド：</strong>生成した RPM をクリーンな <code>rockylinux/rockylinux:10</code> コンテナへマウントし、<code>dnf install -y epel-release &amp;&amp; dnf install -y /out/*.rpm</code> で依存解決・<code>mysqld</code> 起動・<code>httpd -t</code>・PHP から MySQL 接続テストを通せば完了です。
+      </div>
+    </section>
+
+    <section id="checklist">
+      <h2>8. 別環境での継続作業チェックリスト（進捗保存対応）</h2>
+      <p style="margin-top:0; color: var(--muted); font-size: 0.9rem;">
+        チェック状態は <code>localStorage</code> に自動保存されます。
+      </p>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+      <div id="progressText" style="font-size: 0.85rem; color: var(--muted); margin-bottom: 10px;">0 / 9 完了</div>
+      <ul class="checklist" id="todoList">
+        <li><input type="checkbox" id="r1" checked><label for="r1"><strong>[済]</strong> Rocky Linux 10.3 (arm64 / GCC 14.4.1) で OpenSSL・MySQL 4.0・PHP 5.2・Xdebug・httpd 2.2・flex・re2c・Ruby 1.8.7・mysql-ruby・ruby-dbi のビルド＆ロードを実測確認</label></li>
+        <li><input type="checkbox" id="r2"><label for="r2"><code>mcrypt.so</code> の要否を判断し、必要なら <code>libmcrypt-2.5.8.tar.gz</code> を追加して <code>/opt/libmcrypt</code> をビルド＆RPM 化</label></li>
+        <li><input type="checkbox" id="r3"><label for="r3">MySQL 4.0.30 で <code>mysql_install_db</code> → <code>mysqld</code> 起動 → <code>ujis</code>/<code>sjis</code> クエリ実行のスモークテスト</label></li>
+        <li><input type="checkbox" id="r4"><label for="r4">PHP 5.2.17（CLI ＆ Apache <code>mod_php5</code>）で <code>mysql_connect()</code> / <code>PDO</code> / <code>GD</code> / <code>mhash</code> / <code>DOM</code> / <code>Xdebug</code> を動作確認</label></li>
+        <li><input type="checkbox" id="r5"><label for="r5"><code>local-pear</code>（DB-1.7.14 等）をオフライン導入し <code>noarch</code> RPM を作成</label></li>
+        <li><input type="checkbox" id="r6"><label for="r6">各成果物に <code>ldd</code> + <code>rpm -qf</code> を実行し、全 <code>.spec</code> の <code>Requires:</code> を確定</label></li>
+        <li><input type="checkbox" id="r7"><label for="r7"><code>rpmbuild -bb</code> で全パッケージの <code>.el10.*.rpm</code> を生成</label></li>
+        <li><input type="checkbox" id="r8"><label for="r8">クリーンな <code>rockylinux/rockylinux:10</code> コンテナで <code>dnf install /out/*.rpm</code> ＋結合起動テスト</label></li>
+        <li><input type="checkbox" id="r9"><label for="r9">再現用 <code>Dockerfile/rocky10</code> を作成（必要なら <code>--platform linux/amd64</code> 版もビルド）</label></li>
+      </ul>
+    </section>
+  </main>
+</div>
+
+<script>
+  function copyCode(btn) {
+    const code = btn.parentElement.querySelector('pre code').innerText;
+    navigator.clipboard.writeText(code).then(() => {
+      const orig = btn.textContent;
+      btn.textContent = 'コピー済み!';
+      setTimeout(() => { btn.textContent = orig; }, 1400);
+    });
+  }
+
+  const STORAGE_KEY = 'rocky10_mysql4_php52_checklist_v1';
+  const checkboxes = document.querySelectorAll('#todoList input[type="checkbox"]');
+  const fill = document.getElementById('progressFill');
+  const text = document.getElementById('progressText');
+
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      checkboxes.forEach(cb => {
+        if (cb.id in saved) cb.checked = saved[cb.id];
+      });
+    } catch (_) {}
+    updateUI();
+  }
+
+  function saveState() {
+    const state = {};
+    checkboxes.forEach(cb => { state[cb.id] = cb.checked; });
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+    updateUI();
+  }
+
+  function updateUI() {
+    let done = 0;
+    checkboxes.forEach(cb => {
+      cb.parentElement.classList.toggle('done', cb.checked);
+      if (cb.checked) done++;
+    });
+    const pct = Math.round((done / checkboxes.length) * 100);
+    fill.style.width = pct + '%';
+    text.textContent = `${done} / ${checkboxes.length} 完了 (${pct}%)`;
+  }
+
+  checkboxes.forEach(cb => cb.addEventListener('change', saveState));
+  loadState();
+</script>
+</body>
+</html>
