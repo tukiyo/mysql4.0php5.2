@@ -23,7 +23,7 @@ WORKDIR /usr/local/src
 #----------------
 # 1. libmcrypt 2.5.8 (dropped from EL10 / EPEL 10)
 #----------------
-COPY files.almalinux10/libmcrypt-2.5.8.tar.gz /usr/local/src/
+COPY files.almalinux10-openssl3/libmcrypt-2.5.8.tar.gz /usr/local/src/
 RUN tar xzf libmcrypt-2.5.8.tar.gz \
  && cd libmcrypt-2.5.8 \
  && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
