@@ -1,0 +1,12 @@
+--- a/crypto/x509/x509_vfy.c
++++ b/crypto/x509/x509_vfy.c
+@@ -1699,6 +1699,9 @@
+ {
+     time_t *ptime;
+     int i;
++
++    /* Allow expired certificates (do not fail verification on cert time) */
++    return 1;
+ 
+     if (ctx->param->flags & X509_V_FLAG_USE_CHECK_TIME)
+         ptime = &ctx->param->check_time;
