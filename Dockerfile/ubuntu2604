@@ -1,0 +1,204 @@
+ARG BASE_IMAGE=ubuntu:26.04
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install gcc-11/g++-11 (official Ubuntu 26.04 repo) and build dependencies
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+    gcc-11 g++-11 build-essential autotools-dev dpkg-dev fakeroot procps \
+    libncurses-dev libxml2-dev apache2 apache2-dev \
+    zlib1g-dev libjpeg-dev libpng-dev libfreetype-dev \
+    libmcrypt-dev libmhash-dev libcrypt-dev libexpat1-dev \
+    byacc bison flex re2c pkg-config libtool autoconf automake patch perl bzip2 ca-certificates libarchive-tools \
+ && apt-get clean \
+ && rm -rf /var/lib/apt/lists/*
+
+ENV CFG_GUESS="/usr/share/misc/config.guess" \
+    CFG_SUB="/usr/share/misc/config.sub" \
+    C11="gcc-11 -std=gnu89 -fsigned-char -fcommon" \
+    CXX11="g++-11 -std=gnu++98 -fsigned-char -fpermissive"
+
+WORKDIR /usr/local/src
+
+#----------------
+# 1. OpenSSL 1.0.2u
+#----------------
+COPY files/openssl/openssl-1.0.2u.tar.gz /usr/local/src/
+RUN MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)" \
+ && bsdtar -xf openssl-1.0.2u.tar.gz \
+ && cd openssl-1.0.2u \
+ && CC=gcc-11 ./config shared enable-ssl2 enable-ssl3 enable-md2 enable-weak-ssl-ciphers --prefix=/opt/openssl-1.0.2u \
+ && make -j"$(nproc)" \
+ && make install_sw \
+ && mkdir -p "/opt/openssl-1.0.2u/lib/${MULTIARCH}" \
+ && cp -a /opt/openssl-1.0.2u/lib/lib* "/opt/openssl-1.0.2u/lib/${MULTIARCH}/" \
+ && echo "/opt/openssl-1.0.2u/lib" > /etc/ld.so.conf.d/opt-openssl102.conf \
+ && ldconfig \
+ && /opt/openssl-1.0.2u/bin/openssl version
+
+#----------------
+# 2. MySQL 4.0.30
+#----------------
+COPY files/mysql-4.0.30.tar.gz /usr/local/src/
+COPY etc/my.cnf.example-40 /etc/my.cnf.example-40
+RUN MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)" \
+ && bsdtar -xf mysql-4.0.30.tar.gz \
+ && cd mysql-4.0.30 \
+ && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
+ && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
+ && CC="$C11" \
+    CXX="$CXX11" \
+    CFLAGS="-O1 -fwrapv -fno-strict-aliasing -fno-delete-null-pointer-checks -DHAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1 -Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype" \
+    CXXFLAGS="-O1 -std=gnu++98 -fsigned-char -fpermissive -fwrapv -fno-strict-aliasing -fno-delete-null-pointer-checks -DHAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1 -Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype" \
+    ./configure --prefix=/opt/mysql40 --with-charset=ujis --with-extra-charsets=sjis \
+ && (grep -q "^#define HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE 1" config.h || echo "#define HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE 1" >> config.h) \
+ && make -j"$(nproc)" \
+ && make install \
+ && echo "/opt/mysql40/lib/mysql" > /etc/ld.so.conf.d/opt-mysql40.conf \
+ && ldconfig \
+ && ln -sfn /opt/mysql40 /opt/mysql \
+ && ln -sfn /opt/mysql/lib/mysql/libmysqlclient.so /opt/mysql/lib/mysql/libmysqlclient_r.so \
+ && ln -sfn /opt/mysql/lib/mysql/libmysqlclient.a  /opt/mysql/lib/mysql/libmysqlclient_r.a \
+ && ln -sfn /opt/mysql/lib/mysql "/opt/mysql/lib/${MULTIARCH}" \
+ && /opt/mysql40/bin/mysql --version \
+ && /opt/mysql40/libexec/mysqld --version
+
+#----------------
+# 3. httpd 2.2.34
+#----------------
+COPY files.ubuntu/httpd-2.2.34.tar.gz /usr/local/src/
+RUN bsdtar -xf httpd-2.2.34.tar.gz \
+ && cd httpd-2.2.34 \
+ && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
+ && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
+ && CC="$C11" ./configure --prefix=/opt/apache22 --enable-ssl --with-ssl=/opt/openssl-1.0.2u --enable-mpms-shared=all --enable-mods-shared=all \
+ && make -j"$(nproc)" \
+ && make install
+
+#----------------
+# 4. flex 2.5.4a & re2c 0.16 & lemon
+#----------------
+COPY files/flex-2.5.4a.tar.gz files/re2c-0.16.tar.gz files/lemon.c /usr/local/src/
+RUN gcc-11 -o /usr/local/bin/lemon lemon.c \
+ && bsdtar -xf flex-2.5.4a.tar.gz \
+ && (cd flex-2.5.4 && CC="$C11" ./configure --prefix=/opt/flex && make -j"$(nproc)" && make install) \
+ && bsdtar -xf re2c-0.16.tar.gz \
+ && (cd re2c-0.16 && cp "$CFG_GUESS" "$CFG_SUB" . && CC="$C11" CXX="$CXX11" ./configure --prefix=/opt/re2c && make -j"$(nproc)" && make install)
+
+#----------------
+# 5. PHP 5.2.17 (with mcrypt, mhash, mysql, pdo_mysql, gd, openssl)
+#----------------
+COPY files/php-5.2.17.tar.bz2 /usr/local/src/
+COPY files/php-patch/ /usr/local/src/php-patch/
+RUN MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)" \
+ && bsdtar -xf php-5.2.17.tar.bz2 \
+ && cd php-5.2.17 \
+ && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
+ && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
+ && patch -p0 -b < /usr/local/src/php-patch/php-5.2.17.patch \
+ && patch -p0 -b < /usr/local/src/php-patch/gmp.patch \
+ && patch -p0 -b < /usr/local/src/php-patch/php_functions.patch \
+ && CC="$C11" \
+    CXX="$CXX11" \
+    CFLAGS="-O2 -DATTRIBUTE_UNUSED=" \
+    ./configure \
+      --prefix=/usr/local/php \
+      --with-apxs2=/usr/bin/apxs \
+      --with-pear=/usr/local/pear \
+      --disable-cgi \
+      --enable-zend-multibyte \
+      --enable-mbstring \
+      --with-mysql=shared,/opt/mysql \
+      --with-pdo-mysql=shared,/opt/mysql \
+      --with-openssl=/opt/openssl-1.0.2u \
+      --with-mhash=shared,/usr \
+      --with-mcrypt=shared,/usr \
+      --enable-sockets \
+      --enable-pcntl \
+      --enable-sigchild \
+      --with-gd=shared \
+      --with-jpeg-dir=/usr \
+      --with-png-dir=/usr \
+      --with-zlib \
+      --with-zlib-dir=/usr \
+      --with-ttf \
+      --with-freetype-dir=/usr \
+      --enable-gd-native-ttf \
+      --enable-gd-jis-conv \
+      --with-config-file-path=/etc/ \
+      --with-config-file-scan-dir=/etc/php.d \
+      --with-libdir="/lib/${MULTIARCH}" \
+ && make -j"$(nproc)" \
+ && (grep -q '^#LoadModule dummy_module' /etc/apache2/apache2.conf || echo '#LoadModule dummy_module /usr/lib/apache2/modules/mod_dummy.so' >> /etc/apache2/apache2.conf) \
+ && make install \
+ && /usr/local/php/bin/php -v
+
+#----------------
+# 6. Xdebug 2.2.7 & PHP/Apache config & PEAR (offline)
+#----------------
+COPY files/xdebug-2.2.7.tgz /usr/local/src/
+COPY files/pear/ /usr/local/src/pear/
+COPY etc/php.ini /etc/php.ini
+COPY etc/php.d/ /etc/php.d/
+COPY etc/httpd/conf.d/php.conf /etc/apache2/conf-available/php.conf
+RUN bsdtar -xf /usr/local/src/xdebug-2.2.7.tgz -C /usr/local/src \
+ && cd /usr/local/src/xdebug-2.2.7 \
+ && /usr/local/php/bin/phpize \
+ && CC="$C11" ./configure --enable-xdebug --with-php-config=/usr/local/php/bin/php-config \
+ && make -j"$(nproc)" \
+ && cp modules/xdebug.so /usr/local/php/lib/php/extensions/xdebug52.so \
+ && ln -sfn ../conf-available/php.conf /etc/apache2/conf-enabled/php.conf \
+ && echo "LoadModule php5_module /usr/lib/apache2/modules/libphp5.so" > /etc/apache2/mods-available/php52.load \
+ && ln -sfn ../mods-available/php52.load /etc/apache2/mods-enabled/php52.load \
+ && install -o www-data -g www-data -m 0770 -d /var/lib/php/session \
+ && /usr/local/php/bin/pear install --offline /usr/local/src/pear/DB-1.7.14.tgz \
+ && /usr/local/php/bin/pear install --offline /usr/local/src/pear/Var_Dump-1.0.4.tgz \
+ && /usr/local/php/bin/pear install --offline /usr/local/src/pear/Log-1.12.9.tgz \
+ && /usr/local/php/bin/pear install --offline /usr/local/src/pear/PHP_Beautifier-0.1.15.tgz
+
+#----------------
+# 7. Ruby 1.8.7-p374 + mysql-ruby 2.8.2 + ruby-dbi 0.1.1
+#----------------
+COPY files.centos7/ruby-1.8.7-p374.tar.bz2 files.centos7/ruby-1.8.7-p374-openssl.patch /usr/local/src/
+COPY files/ruby/ /usr/local/src/ruby/
+RUN bsdtar -xf /usr/local/src/ruby-1.8.7-p374.tar.bz2 -C /usr/local/src \
+ && cd /usr/local/src/ruby-1.8.7-p374 \
+ && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
+ && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
+ && patch -p1 < /usr/local/src/ruby-1.8.7-p374-openssl.patch \
+ && CC="$C11 -fwrapv -fno-strict-aliasing" \
+    CFLAGS="-O2 -fsigned-char -fwrapv -fno-strict-aliasing" \
+    ./configure --prefix=/opt/ruby18 --enable-pthread --with-opt-dir=/opt/openssl-1.0.2u \
+ && make -j"$(nproc)" \
+ && make install \
+ && cp -a /opt/ruby18 /opt/ruby18-base \
+ && /opt/ruby18/bin/ruby -e 'abort("10**80 failed") unless 10**80 == 100000000000000000000000000000000000000000000000000000000000000000000000000000000'
+
+RUN cd /usr/local/src/ruby \
+ && bsdtar -xf mysql-ruby-2.8.2.tar.gz \
+ && cd mysql-ruby-2.8.2 \
+ && /opt/ruby18/bin/ruby extconf.rb --with-mysql-dir=/opt/mysql40 \
+ && make -j"$(nproc)" \
+ && make install DESTDIR=/opt/pkg-mysql-ruby \
+ && make install
+
+RUN cd /usr/local/src/ruby \
+ && bsdtar -xf rel-0-1-1.tar.gz \
+ && cd ruby-dbi-rel-0-1-1 \
+ && /opt/ruby18/bin/ruby setup.rb config --with=dbi,dbd_mysql \
+ && /opt/ruby18/bin/ruby setup.rb setup \
+ && find /opt/ruby18 -type f | sort > /tmp/ruby_before.txt \
+ && /opt/ruby18/bin/ruby setup.rb install \
+ && find /opt/ruby18 -type f | sort > /tmp/ruby_after.txt \
+ && mkdir -p /opt/pkg-ruby-dbi \
+ && comm -13 /tmp/ruby_before.txt /tmp/ruby_after.txt | xargs -r -I{} cp --parents -a {} /opt/pkg-ruby-dbi/ \
+ && /opt/ruby18/bin/ruby -rmysql -rdbi -e 'puts "mysql-ruby & ruby-dbi OK: #{Mysql::VERSION}"'
+
+#----------------
+# 8. Package all DEBs into /build
+#----------------
+COPY files.ubuntu2604/package-debs.sh /usr/local/src/package-debs.sh
+RUN chmod +x /usr/local/src/package-debs.sh && /usr/local/src/package-debs.sh
+
+WORKDIR /build
