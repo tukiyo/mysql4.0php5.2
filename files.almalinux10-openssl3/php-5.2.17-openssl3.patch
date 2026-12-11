@@ -1,0 +1,580 @@
+--- php-5.2.17.orig/ext/openssl/openssl.c
++++ php-5.2.17/ext/openssl/openssl.c
+@@ -45,6 +45,11 @@
+ #include <openssl/rand.h>
+ #include <openssl/ssl.h>
+ #include <openssl/pkcs12.h>
++#if OPENSSL_VERSION_NUMBER >= 0x30000000L
++#include <openssl/provider.h>
++static OSSL_PROVIDER *php_ossl_default_provider = NULL;
++static OSSL_PROVIDER *php_ossl_legacy_provider = NULL;
++#endif
+ 
+ /* Common */
+ #include <time.h>
+@@ -63,6 +68,9 @@
+ #define OPENSSL_ALGO_MD2	4
+ #endif
+ #define OPENSSL_ALGO_DSS1	5
++#define OPENSSL_ALGO_SHA256	6
++#define OPENSSL_ALGO_SHA384	7
++#define OPENSSL_ALGO_SHA512	8
+ 
+ #define DEBUG_SMIME	0
+ 
+@@ -456,7 +464,7 @@
+ 	}
+ 	for (i = 0; i < sk_CONF_VALUE_num(sktmp); i++) {
+ 		cnf = sk_CONF_VALUE_value(sktmp, i);
+-		if (OBJ_create(cnf->value, cnf->name, cnf->name) == NID_undef) {
++		if (OBJ_sn2nid(cnf->name) == NID_undef && OBJ_create(cnf->value, cnf->name, cnf->name) == NID_undef) {
+ 			php_error_docref(NULL TSRMLS_CC, E_WARNING, "problem creating object %s=%s", cnf->name, cnf->value);
+ 			return FAILURE;
+ 		}
+@@ -598,11 +606,13 @@
+ #endif
+ 	if (file == NULL) {
+ 		file = RAND_file_name(buffer, sizeof(buffer));
++#ifndef OPENSSL_NO_EGD
+ 	} else if (RAND_egd(file) > 0) {
+ 		/* if the given filename is an EGD socket, don't
+ 		 * write anything back to it */
+ 		*egdsocket = 1;
+ 		return SUCCESS;
++#endif
+ 	}
+ 	if (file == NULL || !RAND_load_file(file, -1)) {
+ 		if (RAND_status() == 0) {
+@@ -657,7 +667,20 @@
+ 			break;
+ #endif
+ 		case OPENSSL_ALGO_DSS1:
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++			mdtype = (EVP_MD *) EVP_sha1();
++#else
+ 			mdtype = (EVP_MD *) EVP_dss1();
++#endif
++			break;
++		case OPENSSL_ALGO_SHA256:
++			mdtype = (EVP_MD *) EVP_sha256();
++			break;
++		case OPENSSL_ALGO_SHA384:
++			mdtype = (EVP_MD *) EVP_sha384();
++			break;
++		case OPENSSL_ALGO_SHA512:
++			mdtype = (EVP_MD *) EVP_sha512();
+ 			break;
+ 		default:
+ 			return NULL;
+@@ -678,6 +701,7 @@
+ 	le_x509 = zend_register_list_destructors_ex(php_x509_free, NULL, "OpenSSL X.509", module_number);
+ 	le_csr = zend_register_list_destructors_ex(php_csr_free, NULL, "OpenSSL X.509 CSR", module_number);
+ 
++#if OPENSSL_VERSION_NUMBER < 0x10100000L
+ 	SSL_library_init();
+ 	OpenSSL_add_all_ciphers();
+ 	OpenSSL_add_all_digests();
+@@ -686,6 +710,12 @@
+ 	ERR_load_ERR_strings();
+ 	ERR_load_crypto_strings();
+ 	ERR_load_EVP_strings();
++#elif OPENSSL_VERSION_NUMBER >= 0x30000000L
++	/* Load PHP-local OpenSSL 3 config (default + legacy providers + rh-allow-sha1-signatures=yes) */
++	OSSL_LIB_CTX_load_config(NULL, "/etc/php52-openssl3.cnf");
++	php_ossl_default_provider = OSSL_PROVIDER_load(NULL, "default");
++	php_ossl_legacy_provider  = OSSL_PROVIDER_load(NULL, "legacy");
++#endif
+ 
+ 	/* register a resource id number with openSSL so that we can map SSL -> stream structures in
+ 	 * openSSL callbacks */
+@@ -713,6 +743,9 @@
+ 	REGISTER_LONG_CONSTANT("OPENSSL_ALGO_MD2", OPENSSL_ALGO_MD2, CONST_CS|CONST_PERSISTENT);
+ #endif
+ 	REGISTER_LONG_CONSTANT("OPENSSL_ALGO_DSS1", OPENSSL_ALGO_DSS1, CONST_CS|CONST_PERSISTENT);
++	REGISTER_LONG_CONSTANT("OPENSSL_ALGO_SHA256", OPENSSL_ALGO_SHA256, CONST_CS|CONST_PERSISTENT);
++	REGISTER_LONG_CONSTANT("OPENSSL_ALGO_SHA384", OPENSSL_ALGO_SHA384, CONST_CS|CONST_PERSISTENT);
++	REGISTER_LONG_CONSTANT("OPENSSL_ALGO_SHA512", OPENSSL_ALGO_SHA512, CONST_CS|CONST_PERSISTENT);
+ 
+ 	/* flags for S/MIME */
+ 	REGISTER_LONG_CONSTANT("PKCS7_DETACHED", PKCS7_DETACHED, CONST_CS|CONST_PERSISTENT);
+@@ -726,7 +759,9 @@
+ 	REGISTER_LONG_CONSTANT("PKCS7_NOSIGS", PKCS7_NOSIGS, CONST_CS|CONST_PERSISTENT);
+ 
+ 	REGISTER_LONG_CONSTANT("OPENSSL_PKCS1_PADDING", RSA_PKCS1_PADDING, CONST_CS|CONST_PERSISTENT);
++#ifdef RSA_SSLV23_PADDING
+ 	REGISTER_LONG_CONSTANT("OPENSSL_SSLV23_PADDING", RSA_SSLV23_PADDING, CONST_CS|CONST_PERSISTENT);
++#endif
+ 	REGISTER_LONG_CONSTANT("OPENSSL_NO_PADDING", RSA_NO_PADDING, CONST_CS|CONST_PERSISTENT);
+ 	REGISTER_LONG_CONSTANT("OPENSSL_PKCS1_OAEP_PADDING", RSA_PKCS1_OAEP_PADDING, CONST_CS|CONST_PERSISTENT);
+ 
+@@ -796,6 +831,16 @@
+  */
+ PHP_MSHUTDOWN_FUNCTION(openssl)
+ {
++#if OPENSSL_VERSION_NUMBER >= 0x30000000L
++	if (php_ossl_legacy_provider) {
++		OSSL_PROVIDER_unload(php_ossl_legacy_provider);
++		php_ossl_legacy_provider = NULL;
++	}
++	if (php_ossl_default_provider) {
++		OSSL_PROVIDER_unload(php_ossl_default_provider);
++		php_ossl_default_provider = NULL;
++	}
++#endif
+ 	EVP_cleanup();
+ 
+ 	php_unregister_url_stream_wrapper("https" TSRMLS_CC);
+@@ -1041,9 +1086,19 @@
+ 	}
+ 	array_init(return_value);
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++	{
++		char *name = X509_NAME_oneline(X509_get_subject_name(cert), NULL, 0);
++		if (name) {
++			add_assoc_string(return_value, "name", name, 1);
++			OPENSSL_free(name);
++		}
++	}
++#else
+ 	if (cert->name) {
+ 		add_assoc_string(return_value, "name", cert->name, 1);
+ 	}
++#endif
+ /*	add_assoc_bool(return_value, "valid", cert->valid); */
+ 
+ 	add_assoc_name_entry(return_value, "subject", 		X509_get_subject_name(cert), useshortnames TSRMLS_CC);
+@@ -1288,6 +1343,14 @@
+ 	if (store == NULL) {
+ 		return NULL;
+ 	}
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++	{
++		X509_VERIFY_PARAM *vpm = X509_STORE_get0_param(store);
++		if (vpm) {
++			X509_VERIFY_PARAM_set_auth_level(vpm, 0);
++		}
++	}
++#endif
+ 
+ 	if (calist && (Z_TYPE_P(calist) == IS_ARRAY)) {
+ 		zend_hash_internal_pointer_reset_ex(HASH_OF(calist), &pos);
+@@ -2492,6 +2555,57 @@
+ {
+ 	assert(pkey != NULL);
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++	switch (EVP_PKEY_base_id(pkey)) {
++#ifndef NO_RSA
++		case EVP_PKEY_RSA:
++		case EVP_PKEY_RSA2:
++			{
++				const RSA *rsa = EVP_PKEY_get0_RSA(pkey);
++				const BIGNUM *p = NULL, *q = NULL;
++				assert(rsa != NULL);
++				if (rsa != NULL) {
++					RSA_get0_factors(rsa, &p, &q);
++					if (NULL == p || NULL == q) {
++						return 0;
++					}
++				}
++			}
++			break;
++#endif
++#ifndef NO_DSA
++		case EVP_PKEY_DSA:
++		case EVP_PKEY_DSA1:
++		case EVP_PKEY_DSA2:
++		case EVP_PKEY_DSA3:
++		case EVP_PKEY_DSA4:
++			{
++				const DSA *dsa = EVP_PKEY_get0_DSA(pkey);
++				const BIGNUM *p = NULL, *q = NULL, *g = NULL, *pub = NULL, *priv = NULL;
++				assert(dsa != NULL);
++				DSA_get0_pqg(dsa, &p, &q, &g);
++				DSA_get0_key(dsa, &pub, &priv);
++				if (NULL == p || NULL == q || NULL == priv) {
++					return 0;
++				}
++			}
++			break;
++#endif
++#ifndef NO_DH
++		case EVP_PKEY_DH:
++			{
++				const DH *dh = EVP_PKEY_get0_DH(pkey);
++				const BIGNUM *p = NULL, *q = NULL, *g = NULL, *pub = NULL, *priv = NULL;
++				assert(dh != NULL);
++				DH_get0_pqg(dh, &p, &q, &g);
++				DH_get0_key(dh, &pub, &priv);
++				if (NULL == p || NULL == priv) {
++					return 0;
++				}
++			}
++			break;
++#endif
++#else
+ 	switch (pkey->type) {
+ #ifndef NO_RSA
+ 		case EVP_PKEY_RSA:
+@@ -2524,6 +2638,7 @@
+ 			}
+ 			break;
+ #endif
++#endif
+ 		default:
+ 			php_error_docref(NULL TSRMLS_CC, E_WARNING, "key type not supported in this PHP build!");
+ 			break;
+@@ -2757,7 +2872,11 @@
+ 	/*TODO: Use the real values once the openssl constants are used 
+ 	 * See the enum at the top of this file
+ 	 */
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++	switch (EVP_PKEY_base_id(pkey)) {
++#else
+ 	switch (EVP_PKEY_type(pkey->type)) {
++#endif
+ 		case EVP_PKEY_RSA:
+ 		case EVP_PKEY_RSA2:
+ 			ktype = OPENSSL_KEYTYPE_RSA;
+@@ -3269,13 +3388,21 @@
+ 	cryptedlen = EVP_PKEY_size(pkey);
+ 	cryptedbuf = emalloc(cryptedlen + 1);
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++	switch (EVP_PKEY_base_id(pkey)) {
++#else
+ 	switch (pkey->type) {
++#endif
+ 		case EVP_PKEY_RSA:
+ 		case EVP_PKEY_RSA2:
+ 			successful =  (RSA_private_encrypt(data_len, 
+ 						(unsigned char *)data, 
+ 						cryptedbuf, 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++						(RSA *)EVP_PKEY_get0_RSA(pkey), 
++#else
+ 						pkey->pkey.rsa, 
++#endif
+ 						padding) == cryptedlen);
+ 			break;
+ 		default:
+@@ -3327,13 +3454,21 @@
+ 	cryptedlen = EVP_PKEY_size(pkey);
+ 	crypttemp = emalloc(cryptedlen + 1);
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++	switch (EVP_PKEY_base_id(pkey)) {
++#else
+ 	switch (pkey->type) {
++#endif
+ 		case EVP_PKEY_RSA:
+ 		case EVP_PKEY_RSA2:
+ 			cryptedlen = RSA_private_decrypt(data_len, 
+ 					(unsigned char *)data, 
+ 					crypttemp, 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++					(RSA *)EVP_PKEY_get0_RSA(pkey), 
++#else
+ 					pkey->pkey.rsa, 
++#endif
+ 					padding);
+ 			if (cryptedlen != -1) {
+ 				cryptedbuf = emalloc(cryptedlen + 1);
+@@ -3392,13 +3527,21 @@
+ 	cryptedlen = EVP_PKEY_size(pkey);
+ 	cryptedbuf = emalloc(cryptedlen + 1);
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++	switch (EVP_PKEY_base_id(pkey)) {
++#else
+ 	switch (pkey->type) {
++#endif
+ 		case EVP_PKEY_RSA:
+ 		case EVP_PKEY_RSA2:
+ 			successful = (RSA_public_encrypt(data_len, 
+ 						(unsigned char *)data, 
+ 						cryptedbuf, 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++						(RSA *)EVP_PKEY_get0_RSA(pkey), 
++#else
+ 						pkey->pkey.rsa, 
++#endif
+ 						padding) == cryptedlen);
+ 			break;
+ 		default:
+@@ -3451,13 +3594,21 @@
+ 	cryptedlen = EVP_PKEY_size(pkey);
+ 	crypttemp = emalloc(cryptedlen + 1);
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++	switch (EVP_PKEY_base_id(pkey)) {
++#else
+ 	switch (pkey->type) {
++#endif
+ 		case EVP_PKEY_RSA:
+ 		case EVP_PKEY_RSA2:
+ 			cryptedlen = RSA_public_decrypt(data_len, 
+ 					(unsigned char *)data, 
+ 					crypttemp, 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++					(RSA *)EVP_PKEY_get0_RSA(pkey), 
++#else
+ 					pkey->pkey.rsa, 
++#endif
+ 					padding);
+ 			if (cryptedlen != -1) {
+ 				cryptedbuf = emalloc(cryptedlen + 1);
+@@ -3521,7 +3672,7 @@
+ 	long keyresource = -1;
+ 	char * data;
+ 	int data_len;
+-	EVP_MD_CTX md_ctx;
++	EVP_MD_CTX *md_ctx;
+ 	long signature_algo = OPENSSL_ALGO_SHA1;
+ 	EVP_MD *mdtype;
+ 
+@@ -3543,9 +3694,10 @@
+ 	siglen = EVP_PKEY_size(pkey);
+ 	sigbuf = emalloc(siglen + 1);
+ 
+-	EVP_SignInit(&md_ctx, mdtype);
+-	EVP_SignUpdate(&md_ctx, data, data_len);
+-	if (EVP_SignFinal (&md_ctx, sigbuf,(unsigned int *)&siglen, pkey)) {
++	md_ctx = EVP_MD_CTX_create();
++	EVP_SignInit(md_ctx, mdtype);
++	EVP_SignUpdate(md_ctx, data, data_len);
++	if (EVP_SignFinal (md_ctx, sigbuf,(unsigned int *)&siglen, pkey)) {
+ 		zval_dtor(signature);
+ 		sigbuf[siglen] = '\0';
+ 		ZVAL_STRINGL(signature, (char *)sigbuf, siglen, 0);
+@@ -3554,9 +3706,7 @@
+ 		efree(sigbuf);
+ 		RETVAL_FALSE;
+ 	}
+-#if OPENSSL_VERSION_NUMBER >= 0x0090700fL
+-	EVP_MD_CTX_cleanup(&md_ctx);
+-#endif
++	EVP_MD_CTX_destroy(md_ctx);
+ 	if (keyresource == -1) {
+ 		EVP_PKEY_free(pkey);
+ 	}
+@@ -3570,7 +3720,7 @@
+ 	zval **key;
+ 	EVP_PKEY *pkey;
+ 	int err;
+-	EVP_MD_CTX     md_ctx;
++	EVP_MD_CTX     *md_ctx;
+ 	EVP_MD *mdtype;
+ 	long keyresource = -1;
+ 	char * data;	int data_len;
+@@ -3593,12 +3743,11 @@
+ 		RETURN_FALSE;
+ 	}
+ 
+-	EVP_VerifyInit   (&md_ctx, mdtype);
+-	EVP_VerifyUpdate (&md_ctx, data, data_len);
+-	err = EVP_VerifyFinal (&md_ctx, (unsigned char *)signature, signature_len, pkey);
+-#if OPENSSL_VERSION_NUMBER >= 0x0090700fL
+-	EVP_MD_CTX_cleanup(&md_ctx);
+-#endif
++	md_ctx = EVP_MD_CTX_create();
++	EVP_VerifyInit   (md_ctx, mdtype);
++	EVP_VerifyUpdate (md_ctx, data, data_len);
++	err = EVP_VerifyFinal (md_ctx, (unsigned char *)signature, signature_len, pkey);
++	EVP_MD_CTX_destroy(md_ctx);
+ 
+ 	if (keyresource == -1) {
+ 		EVP_PKEY_free(pkey);
+@@ -3619,7 +3768,7 @@
+ 	int i, len1, len2, *eksl, nkeys;
+ 	unsigned char *buf = NULL, **eks;
+ 	char * data; int data_len;
+-	EVP_CIPHER_CTX ctx;
++	EVP_CIPHER_CTX *ctx = NULL;
+ 
+ 	if (zend_parse_parameters(ZEND_NUM_ARGS() TSRMLS_CC, "szza/", &data, &data_len, &sealdata, &ekeys, &pubkeys) == FAILURE) {
+ 		return;
+@@ -3655,26 +3804,27 @@
+ 		i++;
+ 	}
+ 
+-	if (!EVP_EncryptInit(&ctx,EVP_rc4(),NULL,NULL)) {
++	ctx = EVP_CIPHER_CTX_new();
++	if (!ctx || !EVP_EncryptInit(ctx,EVP_rc4(),NULL,NULL)) {
+ 		RETVAL_FALSE;
+ 		goto clean_exit;
+ 	}
+ 
+ #if 0
+ 	/* Need this if allow ciphers that require initialization vector */
+-	ivlen = EVP_CIPHER_CTX_iv_length(&ctx);
++	ivlen = EVP_CIPHER_CTX_iv_length(ctx);
+ 	iv = ivlen ? emalloc(ivlen + 1) : NULL;
+ #endif
+ 	/* allocate one byte extra to make room for \0 */
+-	buf = emalloc(data_len + EVP_CIPHER_CTX_block_size(&ctx));
++	buf = emalloc(data_len + EVP_CIPHER_CTX_block_size(ctx));
+ 
+-	if (!EVP_SealInit(&ctx, EVP_rc4(), eks, eksl, NULL, pkeys, nkeys) || !EVP_SealUpdate(&ctx, buf, &len1, (unsigned char *)data, data_len)) {
++	if (!EVP_SealInit(ctx, EVP_rc4(), eks, eksl, NULL, pkeys, nkeys) || !EVP_SealUpdate(ctx, buf, &len1, (unsigned char *)data, data_len)) {
+ 		RETVAL_FALSE;
+ 		efree(buf);
+ 		goto clean_exit;
+ 	}
+ 
+-	EVP_SealFinal(&ctx, buf + len1, &len2);
++	EVP_SealFinal(ctx, buf + len1, &len2);
+ 
+ 	if (len1 + len2 > 0) {
+ 		zval_dtor(sealdata);
+@@ -3705,6 +3855,9 @@
+ 	RETVAL_LONG(len1 + len2);
+ 
+ clean_exit:
++	if (ctx) {
++		EVP_CIPHER_CTX_free(ctx);
++	}
+ 	for (i=0; i<nkeys; i++) {
+ 		if (key_resources[i] == -1) {
+ 			EVP_PKEY_free(pkeys[i]);
+@@ -3729,7 +3882,7 @@
+ 	int len1, len2;
+ 	unsigned char *buf;
+ 	long keyresource = -1;
+-	EVP_CIPHER_CTX ctx;
++	EVP_CIPHER_CTX *ctx;
+ 	char * data;	int data_len;
+ 	char * ekey;	int ekey_len;
+ 
+@@ -3744,8 +3897,10 @@
+ 	}
+ 	buf = emalloc(data_len + 1);
+ 
+-	if (EVP_OpenInit(&ctx, EVP_rc4(), (unsigned char *)ekey, ekey_len, NULL, pkey) && EVP_OpenUpdate(&ctx, buf, &len1, (unsigned char *)data, data_len)) {
+-		if (!EVP_OpenFinal(&ctx, buf + len1, &len2) || (len1 + len2 == 0)) {
++	ctx = EVP_CIPHER_CTX_new();
++	if (ctx && EVP_OpenInit(ctx, EVP_rc4(), (unsigned char *)ekey, ekey_len, NULL, pkey) && EVP_OpenUpdate(ctx, buf, &len1, (unsigned char *)data, data_len)) {
++		if (!EVP_OpenFinal(ctx, buf + len1, &len2) || (len1 + len2 == 0)) {
++			EVP_CIPHER_CTX_free(ctx);
+ 			efree(buf);
+ 			if (keyresource == -1) { 
+ 				EVP_PKEY_free(pkey);
+@@ -3753,12 +3908,16 @@
+ 			RETURN_FALSE;
+ 		}
+ 	} else {
++		if (ctx) {
++			EVP_CIPHER_CTX_free(ctx);
++		}
+ 		efree(buf);
+ 		if (keyresource == -1) {
+ 			EVP_PKEY_free(pkey);
+ 		}
+ 		RETURN_FALSE;
+ 	}
++	EVP_CIPHER_CTX_free(ctx);
+ 	if (keyresource == -1) {
+ 		EVP_PKEY_free(pkey);
+ 	}
+@@ -3950,7 +4109,12 @@
+ 
+ 	GET_VER_OPT_STRING("ciphers", cipherlist);
+ 	if (!cipherlist) {
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++		cipherlist = "DEFAULT:@SECLEVEL=0";
++		SSL_CTX_set_security_level(ctx, 0);
++#else
+ 		cipherlist = "DEFAULT";
++#endif
+ 	}
+ 	SSL_CTX_set_cipher_list(ctx, cipherlist);
+ 
+--- php-5.2.17.orig/ext/openssl/xp_ssl.c
++++ php-5.2.17/ext/openssl/xp_ssl.c
+@@ -317,7 +317,7 @@
+ 		php_stream_xport_crypto_param *cparam
+ 		TSRMLS_DC)
+ {
+-	SSL_METHOD *method;
++	const SSL_METHOD *method;
+ 	
+ 	if (sslsock->ssl_handle) {
+ 		php_error_docref(NULL TSRMLS_CC, E_WARNING, "SSL/TLS already set-up for this stream");
+@@ -333,32 +333,60 @@
+ 			method = SSLv23_client_method();
+ 			break;
+ 		case STREAM_CRYPTO_METHOD_SSLv2_CLIENT:
++#if defined(OPENSSL_NO_SSL2) || OPENSSL_VERSION_NUMBER >= 0x10100000L
++			php_error_docref(NULL TSRMLS_CC, E_WARNING, "SSLv2 support is not compiled into the OpenSSL library PHP is linked against");
++			return -1;
++#else
+ 			sslsock->is_client = 1;
+ 			method = SSLv2_client_method();
+ 			break;
++#endif
+ 		case STREAM_CRYPTO_METHOD_SSLv3_CLIENT:
++#if defined(OPENSSL_NO_SSL3) || defined(OPENSSL_NO_SSL3_METHOD)
++			php_error_docref(NULL TSRMLS_CC, E_WARNING, "SSLv3 support is not compiled into the OpenSSL library PHP is linked against");
++			return -1;
++#else
+ 			sslsock->is_client = 1;
+ 			method = SSLv3_client_method();
+ 			break;
++#endif
+ 		case STREAM_CRYPTO_METHOD_TLS_CLIENT:
+ 			sslsock->is_client = 1;
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++			method = TLS_client_method();
++#else
+ 			method = TLSv1_client_method();
++#endif
+ 			break;
+ 		case STREAM_CRYPTO_METHOD_SSLv23_SERVER:
+ 			sslsock->is_client = 0;
+ 			method = SSLv23_server_method();
+ 			break;
+ 		case STREAM_CRYPTO_METHOD_SSLv3_SERVER:
++#if defined(OPENSSL_NO_SSL3) || defined(OPENSSL_NO_SSL3_METHOD)
++			php_error_docref(NULL TSRMLS_CC, E_WARNING, "SSLv3 support is not compiled into the OpenSSL library PHP is linked against");
++			return -1;
++#else
+ 			sslsock->is_client = 0;
+ 			method = SSLv3_server_method();
+ 			break;
++#endif
+ 		case STREAM_CRYPTO_METHOD_SSLv2_SERVER:
++#if defined(OPENSSL_NO_SSL2) || OPENSSL_VERSION_NUMBER >= 0x10100000L
++			php_error_docref(NULL TSRMLS_CC, E_WARNING, "SSLv2 support is not compiled into the OpenSSL library PHP is linked against");
++			return -1;
++#else
+ 			sslsock->is_client = 0;
+ 			method = SSLv2_server_method();
+ 			break;
++#endif
+ 		case STREAM_CRYPTO_METHOD_TLS_SERVER:
+ 			sslsock->is_client = 0;
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++			method = TLS_server_method();
++#else
+ 			method = TLSv1_server_method();
++#endif
+ 			break;
+ 		default:
+ 			return -1;
+@@ -372,6 +400,15 @@
+ 	}
+ 
+ 	SSL_CTX_set_options(sslsock->ctx, SSL_OP_ALL);
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++	SSL_CTX_set_security_level(sslsock->ctx, 0);
++	SSL_CTX_set_min_proto_version(sslsock->ctx, TLS1_VERSION);
++	if (cparam->inputs.method == STREAM_CRYPTO_METHOD_TLS_CLIENT ||
++	    cparam->inputs.method == STREAM_CRYPTO_METHOD_TLS_SERVER) {
++		/* Preserve PHP 5.2 tls:// fixed TLS 1.0 behavior even under RHEL/AlmaLinux 10 policy */
++		SSL_CTX_set_max_proto_version(sslsock->ctx, TLS1_VERSION);
++	}
++#endif
+ 
+ 	sslsock->ssl_handle = php_SSL_new_from_context(sslsock->ctx, stream TSRMLS_CC);
+ 	if (sslsock->ssl_handle == NULL) {
