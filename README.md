@@ -1,113 +1,101 @@
 # tukiyo/mysql4.0php5.2
 
+MySQL 4.0（旧 16 バイトパスワード認証 `scramble_323`・`ujis`/`sjis`）と PHP 5.2.17 時代のレガシー Web アプリケーションを、最新の Linux（AlmaLinux 10 / Amazon Linux 2023・2027 等）上で継続稼働・段階移行させるためのビルド構成・互換拡張・パッチ集です。
+
+現在、用途に応じた **2 つのメイン系統** を保守しています。
+
+1. **AlmaLinux 10 標準 AppStream PHP 8.4 + MySQL 4.0 互換環境**（[`php84-almalinux10/`](php84-almalinux10/)）
+   - PHP ランタイムをモダンな **OS 標準 PHP 8.4**（Remi 不要・PHP 本体無改造）へ移行しつつ、MySQL 4.0 への直結（`mysql40.so`）と PHP 5.2 互換レイヤで既存アプリを最小改修で動かす構成。
+2. **PHP 5.2.17-SecPatched + MySQL 4.0.30-Y2106-local**（[`secpatched/`](secpatched/)）
+   - 既存 PHP 5.2.17 アプリを無改造のまま現行 OS 上で動かすための、CVE セキュリティバックポート（01〜12）・OpenSSL 3.x 対応・MySQL 4.0 2106 年対応済みパッケージビルド構成。
+
+※ 過去の CentOS 5〜8 / Ubuntu 16〜20 / Debian 向けの旧メモは [`README.old.md`](README.old.md) へ退避しています。
+
+---
+
 ## ディレクトリ構成
 
 | パス | 内容 |
 | :--- | :--- |
-| `secpatched/` | **現行メイン（SecPatched 版）**: `alt-php52` (`PHP 5.2.17-SecPatched (5.2.17+sec202612)`) + `opt-mysql4` (`4.0.30-Y2106-local`)（`almalinux10/`・`al2027/`・`al2023/`・`centos6/`） |
-| `patches/` | 他ディストリビューションへ流用可能な共通パッチ群（`php-5.2.17/`・`mysql-4.0.30/`・`openssl/`・`CHANGELOG.md`） |
-| `Dockerfile/` | 従来版のうち引き続き参照する **CentOS 6 / CentOS 7** 用 Dockerfile（`files.centos6/`・`files.centos7/` と対） |
-| `files/`, `etc/` | 全構成で共有するソースアーカイブ・設定テンプレート |
-| `archive/` | 旧 OS 構成・未 SecPatched 版・実験資料の退避先（`centos5`, `centos8`, `debian10`, `ubuntu*`, `ol8`, `almalinux9`, 調査 HTML） |
+| [`php84-almalinux10/`](php84-almalinux10/) | **PHP 8.4 移行ルート**: AlmaLinux 10 標準 AppStream `php8.4-*` 用 `mysql40.so` C 拡張・PHP 5.2 互換ポリフィル・`PEAR::DB`・移行スキャナ・`rebuild_mysql40.sh`・RPM spec |
+| [`rpm.almalinux10-php84-appstream.x86_64/`](rpm.almalinux10-php84-appstream.x86_64/) | 上記 `php84-almalinux10` のビルド済み成果物（`mysql40.so`、`php8.4-mysql40-1.0.1-1.el10.x86_64.rpm`、`php8.4-php52-compat-1.0.1-1.el10.noarch.rpm`） |
+| [`secpatched/`](secpatched/) | **PHP 5.2.17 延命ルート（SecPatched 版）**: `alt-php52` (`PHP 5.2.17-SecPatched (5.2.17+sec202612)`) + `opt-mysql4` (`4.0.30-Y2106-local`) の各 OS 向けビルド構成（`almalinux10/`・`al2027/`・`al2023/`・`centos6/`） |
+| [`patches/`](patches/) | 他ディストリビューションへ流用可能な共通パッチ群（`php-5.2.17/`・`mysql-4.0.30/`・`openssl/`・[`CHANGELOG.md`](patches/CHANGELOG.md)） |
+| `Dockerfile/`, `files.centos6/`, `files.centos7/` | 従来版の CentOS 6 / CentOS 7 向け Dockerfile・補助ファイル |
+| `files/`, `etc/` | 各構成で共有するソースアーカイブ・設定テンプレート |
+| [`archive/`](archive/) | 旧 OS 構成・未 SecPatched 検証版・調査資料の退避先 |
 
 ---
 
-## Dockerfileについて（従来メモ）
+## 1. AlmaLinux 10 標準 AppStream PHP 8.4 + MySQL 4.0（推奨・移行向け）
 
-* ubuntu 20.04用
-    * ubuntu2004
+詳細は [`php84-almalinux10/README.md`](php84-almalinux10/README.md) を参照してください。
 
-* centos7用
-    * centos7
+### 主な特徴
+- **外部リポジトリ不使用（Remi 不要）**: AlmaLinux 10 標準 AppStream の `php8.4-*`（`x86_64_v2` / `x86-64-v3` / `aarch64` 共通）のみを使用。
+- **PHP 8.4 本体無改造＆OS アップデート追従**: 互換機能を独立拡張 `mysql40.so` と `auto_prepend_file` へ分離。`dnf upgrade php8.4-*` 後も `/usr/local/sbin/rebuild_mysql40.sh --restart` の 1 コマンドで `phpize` 再ビルド・検証まで完結。
+- **静的リンク＆シンボル完全隔離**: MySQL 4.0.30 `libmysqlclient.a`（`-fPIC --without-openssl`）を `mysql40.so` 内に静的リンクし、`-Wl,-Bsymbolic -Wl,--exclude-libs,ALL -Wl,--version-script=mysql40.sym` で `get_module` 以外を全非公開化。`php8.4-mysqlnd` / `libmariadb` / OpenSSL 3 と同一プロセス内で衝突せず共存。
+- **本物の PHP `resource` 返却**: `mysql_connect` / `mysql_pconnect` / `mysql_query` 等の主要 44 関数＋17 エイリアスを実装し、既存コードの `is_resource()` 判定や `scramble_323` 認証がそのまま通過（`v1.0.1` で `php-fpm` 連続リクエスト時の `RSHUTDOWN` 対策済み）。
+- **PHP 5.2 互換キット同梱**:
+  - `php52_compat.php`: `ereg*`, `split*`, `each`, `create_function`, `get_magic_quotes_*`, `session_register*`, `mhash*`, `mcrypt*`
+  - PHP 8.4 対応 `PEAR::DB`（`DB::__callStatic` により `class LegacyDB extends DB { function connect($dsn) ... }` 型のサブクラスも無改造動作）
+  - `scan_php52_compat.php`: クォートなし配列キー (`$arr[key]`)、呼び出し時参照渡し (`foo(&$a)`)、波括弧オフセット (`$s{0}` / `$_SERVER{PHP_SELF}`)、PHP 4 コンストラクタ、`=& count()`、0 引数 `mktime()`、クォートなし `define()` の検出・安全な自動修正（`--include-html` 対応）
 
-* centos8用
-    * centos8-gd.so : gd.so をここで作成
-    * centos8-mysql4php52 : 上のgd.soで差し替え
-    * centos8-mysql5openssl102ruby18tenshi
+### クイックスタート（AlmaLinux 10）
 
-### CentOS8用について
+```bash
+# 1. AlmaLinux 10 標準 AppStream の PHP 8.4 を導入
+dnf install -y php8.4-cli php8.4-fpm php8.4-devel php8.4-mbstring php8.4-gd php8.4-xml
 
-* centos7でビルド (CentOS8やUbuntu20.20用。共有ライブラリ libnsl.so.1 が張られている)
-    * opt-mysql40
-    * local-php-5.2.17
-    * opt-openssl-1.0.2u
-    * local-perl-IO-BufferedSelect-1.0
-    * opt-ruby-1.8.7-p374
-    * opt-tenshi-0.17
+# 2. ビルド済み RPM を導入
+dnf install -y rpm.almalinux10-php84-appstream.x86_64/php8.4-mysql40-1.0.1-1.el10.x86_64.rpm \
+               rpm.almalinux10-php84-appstream.x86_64/php8.4-php52-compat-1.0.1-1.el10.noarch.rpm
 
-* centos8でビルド
-    * perl-DBD-mysql50 : mysqlのベンチマークに必要。(centos8標準のではmysql4.0に接続が出来ない)
-    * opt-mysql50-lib : perl-DBD-mysql50 を用いる。
-    * tenshi
-    * local-perl-IO-BufferedSelect : tenshiに必要
+# 3. 既存 PHP 5.2 コードの事前チェック（必要に応じて --fix --fix-unquoted-keys --include-html）
+scan_php52_compat.php --check /var/www/html
 
-## メモ
-
-|distro|mysql-server|php patch|ruby1.8.7| gcc |
-|:--|:--:|:--|:--|:--|
-|centos5| o | - | 1.8.5 | | 
-|centos6| o | - | 1.8.7 | 4.4.7 | 
-|centos7| o |要| 1.8.7 | compat-gcc-44 | 
-|centos8| o |要| 1.8.7 | compat-gcc-44.el7 -std=gnu++98 | 
-
-|distro|mysql-server|php patch|ruby1.8.7| gcc |
-|:--|:--:|:--|:--|:--|
-|debian9| o |要| - | 6.3.0-4 |
-|debian10| o | - | - | -std=gnu++98 |
-|fedora25| o |要| ? | 6.4.1 |
-
-|distro|mysql-server|php patch|ruby1.8.7| gcc |
-|:--|:--:|:--|:--|:--|
-|ubuntu16.04| o |要| - | 5.3.1 (4.4 挑戦中) |
-|ubuntu16.10| o |要| - | OS標準のGCC |
-|ubuntu17.04| o |要| - | OS標準のGCC |
-|ubuntu18.04| o |要| - | ubuntu 14.04 の gcc4.4 |
-|ubuntu19.10| o |要| - | ubuntu 14.04 の gcc4.4 |
-|ubuntu20.04| o |要| - | ubuntu 14.04 の gcc4.4 |
-
-* CentOS 8 について
-    * GCC8.2.1でビルドした ruby 1.8.7 が `10**80`が 0 になりエラー
-    * GCC4.4.7でビルドした ruby 1.8.7 は `10**80`が正常に動いた。
-    * mysql 4.0 はテストが通らなかった。(ATISなど)
-    * mysql 4.1 はテストが通った。
-    * mysql 5.0 はテスト未確認
-    * DBD-mysql用
-        * mysql 4.0 <= これはビルド通らなかった。
-        * mysql 4.1
-        * mysql 5.0 <= これを使うこととしよう
-        * mysql 5.5
-        * mariadb 5.5
-
-## 参考
-
-* [CentOS7にphp5.2をインストール - blog.youyo.info](http://blog.youyo.info/post/2016/02/10/php52-centos7/)
-    * http://museum.php.net/php5/php-5.2.17.tar.bz2
-* [PHPのDB接続ライブラリを図でまとめてみた | なぞブロ](http://nazonohito51.jugem.jp/?eid=49)
-    * [PHP: MySQL (PDO) - Manual](http://php.net/manual/ja/ref.pdo-mysql.php)
-
-## buildメモ
-
-* centos7でmysqldをビルドするにはcompat-gccが必要だった。
-* 64bit 環境では --with-libdir=lib64 が 必要だった。
-
-* [php 5.2.17をCentOS7,Ubuntu16.04でビルド - Qiita](http://qiita.com/tukiyo3/items/23dac84a2dcb60c3bc1a)
-* [Ubuntu16.04でmysql4.0.30ビルド - Qiita](http://qiita.com/tukiyo3/items/bb82590f28ba4672f0dd)
-
-* php5.2では以下はデフォルト有効
-
-```
- --enable-trans-sid \
- --enable-memory-limit \
+# 4. 将来の dnf upgrade 後の再ビルド＆疎通検証
+dnf upgrade -y "php8.4-*"
+/usr/local/sbin/rebuild_mysql40.sh --restart
 ```
 
-## pear::DB
+> **SJIS ソースのアプリを PHP 8.4 で動かす場合の注意**  
+> `/etc/php.d/99-php52-compat.ini` で `zend.multibyte = On` と `zend.script_encoding = SJIS` を有効にする際は、必ず **`internal_encoding = SJIS`** も併せて設定してください（未指定だと PHP 8.4 がリテラルを UTF-8 に変換し、MySQL 4.0 側の SJIS 文字列と混在して文字化けします）。
 
-> PHP Fatal error:  Cannot make static method DB::connect() non static in class DBcommon in 〜.php
+---
 
-`DB::connect()`を書き換えずに使い続けるなら1.7系最後の`1.7.14`を使う。
+## 2. PHP 5.2.17-SecPatched + MySQL 4.0.30-Y2106-local（無改造延命向け）
 
-* https://pear.php.net/package/DB/download/All
+詳細は [`secpatched/README.md`](secpatched/README.md) および [`patches/CHANGELOG.md`](patches/CHANGELOG.md) を参照してください。
 
-```
-pear install DB-1.7.14
+### 対応ディストリビューション
+
+| ディレクトリ | 対象 OS | アーキテクチャ | OpenSSL |
+| :--- | :--- | :--- | :--- |
+| `secpatched/almalinux10/` | AlmaLinux 10 (`x86_64_v2`) | `x86_64` | System OpenSSL 3.5.x |
+| `secpatched/al2027/` | Amazon Linux 2027 (Preview) | `aarch64` / `x86_64` | System OpenSSL 3.5.8 |
+| `secpatched/al2023/` | Amazon Linux 2023 | `x86_64` / `aarch64` | System OpenSSL 3.5.8 |
+| `secpatched/centos6/` | CentOS 6.10 (`Vault` + `EPEL 6`) | `x86_64` | System OpenSSL 1.0.1e |
+
+### 主な技術対応（[`patches/`](patches/) にて流用可能）
+- **PHP 5.2.17 セキュリティバックポート（`01`〜`12`）**:
+  - `CVE-2011-4885` (`max_input_vars` HashDOS)、`CVE-2006-7243` (NUL バイトパス)、`CVE-2015-4024` (RFC1867 DoS)、`CVE-2011-1938` (`AF_UNIX` バッファ溢れ)、`CVE-2013-6420` (ASN.1 時刻解析)、`CVE-2014-3597` (`dns_get_record`)、`CVE-2011-1148` (`substr_replace` UAF)、`CVE-2026-109618/109619` (OOM bailout 後 UAF)、`CVE-2016-7478/9137` (`unserialize` UAF)、`CVE-2018-7584` (HTTP ストリームアンダーフロー)、`CVE-2019-9638/9639`/`2018-14883` (`ext/exif` OOB Read)、`CVE-2019-6977` (`imagecolormatch` ヒープ溢れ)。
+  - パッケージ名 `alt-php52`、`php -v` バナーは `PHP 5.2.17-SecPatched (5.2.17+sec202612)`。
+- **MySQL 4.0.30 の 2038 年問題対策（2106 年対応）**:
+  - `TIMESTAMP` の内部 4 バイト格納フォーマットを維持したまま符号なし 32bit（最大 `4294967295` = `2106-02-07 06:28:15 UTC`）まで拡張（`4.0.30-Y2106-local`）。
+- **OpenSSL 3.x 互換・レガシー証明書対応**:
+  - OS 標準 OpenSSL 3.x を無改造のまま利用し、`/etc/php52-openssl3.cnf` で SHA-1 署名・TLS 1.0 (`tls://`) を許可。
+  - PHP 側の期限切れ証明書許可は独立セクション `[php52_compat] allow_expired_certs = no|yes`（デフォルト `no`、`phpinfo()` 非露出、Apache 起動時ログ出力）で切替可能。OS の `dnf upgrade openssl` で設定が壊れない設計。
+
+### ビルド例（リポジトリルートから）
+
+```bash
+# PHP 8.4 + mysql40.so 互換キット
+docker build -f php84-almalinux10/Dockerfile -t tukiyo3/mysql4.0php8.4-appstream:almalinux10 .
+
+# PHP 5.2.17-SecPatched + MySQL 4.0.30-Y2106-local
+docker build --platform linux/amd64 -f secpatched/almalinux10/Dockerfile -t tukiyo3/mysql4.0php5.2:almalinux10-openssl3-x86_64 .
+docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
+docker build --platform linux/amd64 -f secpatched/al2023/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2023-x86_64 .
+docker build --platform linux/amd64 -f secpatched/centos6/Dockerfile     -t tukiyo3/mysql4.0php5.2:centos6-secpatched .
 ```
