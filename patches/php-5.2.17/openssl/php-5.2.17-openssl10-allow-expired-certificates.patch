@@ -1,0 +1,205 @@
+# Configurable expired-certificate verification bypass for PHP 5.2.17 (OpenSSL 1.0.x / CentOS 6)
+#
+# Behavior:
+# - Default is DISABLED (strict certificate validity checking).
+# - Controlled via an independent [php52_compat] section in the OpenSSL config
+#   file (checked in order: $OPENSSL_CONF, /etc/php52-openssl.cnf, default openssl.cnf):
+#
+#     [php52_compat]
+#     allow_expired_certs = yes   # yes/on/true/1 to enable; default is no
+#
+# - Compatible with OpenSSL 1.0.1e (uses X509_STORE_set_verify_cb_func when
+#   X509_V_FLAG_NO_CHECK_TIME is unavailable) as well as OpenSSL 1.0.2+.
+# - Because [php52_compat] is NOT referenced from [openssl_init], stock OS
+#   OpenSSL packages completely ignore this section and never fail to start.
+# - Not registered as a php.ini directive and not printed in phpinfo().
+# - On Apache SAPI startup (MINIT), logs whether allow_expired_certs is
+#   ENABLED or DISABLED and which config source was used.
+--- php-5.2.17.orig/ext/openssl/openssl.c
++++ php-5.2.17/ext/openssl/openssl.c
+@@ -30,6 +30,7 @@
+ #include "php_openssl.h"
+ 
+ /* PHP Includes */
++#include "SAPI.h"
+ #include "ext/standard/file.h"
+ #include "ext/standard/info.h"
+ #include "ext/standard/php_fopen_wrappers.h"
+@@ -46,6 +47,75 @@
+ #include <openssl/ssl.h>
+ #include <openssl/pkcs12.h>
+ 
++/*
++ * Runtime toggle for allowing expired/not-yet-valid certificates.
++ * Loaded at MINIT from the independent [php52_compat] section of the OpenSSL
++ * config file (not exposed via php.ini or phpinfo(), and safely ignored by
++ * stock OpenSSL packages because [openssl_init] does not reference it).
++ * Default is 0 (strict certificate validity checking).
++ */
++static int php_ossl_allow_expired_certs = 0;
++
++#ifndef X509_V_FLAG_NO_CHECK_TIME
++static int php_ossl_allow_expired_store_cb(int ok, X509_STORE_CTX *ctx)
++{
++	if (!ok) {
++		int err = X509_STORE_CTX_get_error(ctx);
++		if (err == X509_V_ERR_CERT_HAS_EXPIRED || err == X509_V_ERR_CERT_NOT_YET_VALID) {
++			X509_STORE_CTX_set_error(ctx, X509_V_OK);
++			return 1;
++		}
++	}
++	return ok;
++}
++#endif
++
++static int php_ossl_parse_bool_value(const char *val)
++{
++	if (val == NULL) {
++		return 0;
++	}
++	while (*val == ' ' || *val == '\t') {
++		val++;
++	}
++	if (strcasecmp(val, "yes") == 0 ||
++		strcasecmp(val, "on") == 0 ||
++		strcasecmp(val, "true") == 0 ||
++		strcmp(val, "1") == 0) {
++		return 1;
++	}
++	return 0;
++}
++
++static int php_ossl_read_allow_expired_from_file(const char *path, int *found)
++{
++	CONF *conf = NULL;
++	const char *val = NULL;
++	long errline = 0;
++	int result = 0;
++
++	if (path == NULL || path[0] == '\0') {
++		return 0;
++	}
++	conf = NCONF_new(NULL);
++	if (conf == NULL) {
++		ERR_clear_error();
++		return 0;
++	}
++	if (NCONF_load(conf, path, &errline) > 0) {
++		val = NCONF_get_string(conf, "php52_compat", "allow_expired_certs");
++		if (val != NULL) {
++			if (found != NULL) {
++				*found = 1;
++			}
++			result = php_ossl_parse_bool_value(val);
++		}
++	}
++	NCONF_free(conf);
++	ERR_clear_error();
++	return result;
++}
++
+ /* Common */
+ #include <time.h>
+ 
+@@ -764,6 +834,43 @@
+ 				"openssl.cnf");
+ 	} else {
+ 		strlcpy(default_ssl_conf_filename, config_filename, sizeof(default_ssl_conf_filename));
++	}
++
++	/* Read [php52_compat] allow_expired_certs (default: disabled / strict) */
++	{
++		int found = 0;
++		const char *source = "default";
++		const char *env_conf = getenv("OPENSSL_CONF");
++
++		php_ossl_allow_expired_certs = 0;
++		if (env_conf != NULL && env_conf[0] != '\0') {
++			php_ossl_allow_expired_certs = php_ossl_read_allow_expired_from_file(env_conf, &found);
++			if (found) {
++				source = env_conf;
++			}
++		}
++		if (!found) {
++			php_ossl_allow_expired_certs = php_ossl_read_allow_expired_from_file("/etc/php52-openssl.cnf", &found);
++			if (found) {
++				source = "/etc/php52-openssl.cnf";
++			}
++		}
++		if (!found && default_ssl_conf_filename[0] != '\0') {
++			php_ossl_allow_expired_certs = php_ossl_read_allow_expired_from_file(default_ssl_conf_filename, &found);
++			if (found) {
++				source = default_ssl_conf_filename;
++			}
++		}
++		if (sapi_module.name != NULL &&
++			strncmp(sapi_module.name, "apache", 6) == 0 &&
++			sapi_module.log_message != NULL) {
++			char logbuf[512];
++			snprintf(logbuf, sizeof(logbuf),
++				"[alt-php52/openssl] allow_expired_certs=%s (source: %s)",
++				php_ossl_allow_expired_certs ? "ENABLED" : "DISABLED",
++				source);
++			sapi_module.log_message(logbuf);
++		}
+ 	}
+ 
+ 	php_stream_xport_register("ssl", php_openssl_ssl_socket_factory TSRMLS_CC);
+@@ -1287,6 +1394,14 @@
+ 
+ 	if (store == NULL) {
+ 		return NULL;
++	}
++	if (php_ossl_allow_expired_certs) {
++		/* Allow expired certificates (explicitly enabled via [php52_compat] config) */
++#ifdef X509_V_FLAG_NO_CHECK_TIME
++		X509_STORE_set_flags(store, X509_V_FLAG_NO_CHECK_TIME);
++#else
++		X509_STORE_set_verify_cb_func(store, php_ossl_allow_expired_store_cb);
++#endif
+ 	}
+ 
+ 	if (calist && (Z_TYPE_P(calist) == IS_ARRAY)) {
+@@ -3793,6 +3908,13 @@
+ 	ssl = X509_STORE_CTX_get_ex_data(ctx, SSL_get_ex_data_X509_STORE_CTX_idx());
+ 	stream = (php_stream*)SSL_get_ex_data(ssl, ssl_stream_data_index);
+ 
++	/* Allow expired certificates when explicitly enabled via [php52_compat] config */
++	if (php_ossl_allow_expired_certs &&
++		(err == X509_V_ERR_CERT_HAS_EXPIRED || err == X509_V_ERR_CERT_NOT_YET_VALID)) {
++		ret = 1;
++		X509_STORE_CTX_set_error(ctx, X509_V_OK);
++	}
++
+ 	/* if allow_self_signed is set, make sure that verification succeeds */
+ 	if (err == X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT && GET_VER_OPT("allow_self_signed") && zval_is_true(*val)) {
+ 		ret = 1;
+@@ -3836,6 +3958,14 @@
+ 		case X509_V_OK:
+ 			/* fine */
+ 			break;
++		case X509_V_ERR_CERT_HAS_EXPIRED:
++		case X509_V_ERR_CERT_NOT_YET_VALID:
++			if (php_ossl_allow_expired_certs) {
++				/* fine (expired certificates explicitly allowed via [php52_compat] config) */
++				break;
++			}
++			php_error_docref(NULL TSRMLS_CC, E_WARNING, "Could not verify peer: code:%d %s", err, X509_verify_cert_error_string(err));
++			return FAILURE;
+ 		case X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT:
+ 			if (GET_VER_OPT("allow_self_signed") && zval_is_true(*val)) {
+ 				/* allowed */
+@@ -3920,6 +4050,13 @@
+ 	/* look at context options in the stream and set appropriate verification flags */
+ 	if (GET_VER_OPT("verify_peer") && zval_is_true(*val)) {
+ 
++#ifdef X509_V_FLAG_NO_CHECK_TIME
++		if (php_ossl_allow_expired_certs) {
++			/* Allow expired certificates on SSL_CTX store */
++			X509_STORE_set_flags(SSL_CTX_get_cert_store(ctx), X509_V_FLAG_NO_CHECK_TIME);
++		}
++#endif
++
+ 		/* turn on verification callback */
+ 		SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, verify_callback);
+ 

@@ -1,0 +1,37 @@
+# Apache 2.4 (mod_ssl) example configuration for serving HTTPS with a
+# SHA-1 signed / 1024-bit RSA / expired CA and server certificate
+# (for legacy clients that do not enforce certificate expiration).
+#
+# Note:
+# - Apache mod_ssl itself does NOT reject an expired server certificate or
+#   expired CA chain on startup, provided SHA-1 / key-size / protocol checks
+#   are relaxed as shown below.
+# - On AlmaLinux 10 / RHEL 10 / Amazon Linux 2023 (OpenSSL 3.x mod_ssl):
+#     1) Also install etc/systemd/system/httpd.service.d/10-php52-openssl3.conf
+#        so httpd starts with OPENSSL_CONF=/etc/php52-openssl3.cnf.
+#     2) Use SSLCipherSuite DEFAULT:@SECLEVEL=0.
+# - On Amazon Linux 2027 (AWS-LC mod_ssl):
+#     Do NOT include "@SECLEVEL=0" (AWS-LC rejects it with INVALID_COMMAND).
+#     Use SSLCipherSuite DEFAULT (or ALL:!aNULL:!eNULL) instead.
+
+<VirtualHost _default_:443>
+    ServerName legacy.example.local:443
+    DocumentRoot /var/www/html
+
+    SSLEngine on
+
+    # Allow legacy TLS 1.0/1.1/1.2/1.3 as needed
+    SSLProtocol all
+
+    # For AlmaLinux 10 / RHEL 10 / Amazon Linux 2023 (OpenSSL 3.x):
+    SSLCipherSuite DEFAULT:@SECLEVEL=0
+    SSLProxyCipherSuite DEFAULT:@SECLEVEL=0
+
+    # For Amazon Linux 2027 (AWS-LC): comment out the two lines above and use:
+    # SSLCipherSuite DEFAULT
+    # SSLProxyCipherSuite DEFAULT
+
+    SSLCertificateFile      /etc/pki/tls/certs/server-sha1.crt
+    SSLCertificateKeyFile   /etc/pki/tls/private/server-sha1.key
+    SSLCertificateChainFile /etc/pki/tls/certs/ca-sha1-expired.crt
+</VirtualHost>

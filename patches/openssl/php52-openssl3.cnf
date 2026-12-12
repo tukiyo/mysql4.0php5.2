@@ -1,0 +1,29 @@
+# OpenSSL 3.x configuration loaded by PHP 5.2 (ext/openssl)
+# Enables legacy algorithms (RC4 for openssl_seal/open, RC2 for PKCS7, MD4)
+# and RHEL/AlmaLinux SHA-1 signature support without weakening the OS-wide crypto policy.
+openssl_conf = openssl_init
+
+[openssl_init]
+providers = provider_sect
+alg_section = evp_properties
+
+[provider_sect]
+default = default_sect
+legacy = legacy_sect
+
+[default_sect]
+activate = 1
+
+[legacy_sect]
+activate = 1
+
+[evp_properties]
+rh-allow-sha1-signatures = yes
+
+# PHP 5.2 local compatibility options (independent section NOT referenced by [openssl_init]).
+# Official OS OpenSSL packages safely ignore this section and will never fail to start.
+# Default is "no" (strict certificate expiry verification).
+# Set to "yes" (or on/true/1) to allow expired / not-yet-valid certificates, then restart httpd.
+# Not exposed in php.ini or phpinfo(); Apache logs the active state at startup.
+[php52_compat]
+allow_expired_certs = no

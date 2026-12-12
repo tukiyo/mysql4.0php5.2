@@ -1,0 +1,10 @@
+# OpenSSL 1.0.x local compatibility config for PHP 5.2 (ext/openssl) on CentOS 6
+#
+# The [php52_compat] section is NOT referenced by [openssl_init], so stock OS
+# OpenSSL 1.0.1e packages safely ignore this section and never fail to start.
+#
+# Default is "no" (strict certificate expiry verification).
+# Set to "yes" (or on/true/1) to allow expired / not-yet-valid certificates, then restart httpd.
+# Not exposed in php.ini or phpinfo(); Apache logs the active state at startup.
+[php52_compat]
+allow_expired_certs = no

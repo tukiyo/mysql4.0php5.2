@@ -1,0 +1,48 @@
+# Target: PHP 5.2.17-SecPatched (5.2.17+sec202612) version branding
+# Summary: Set PHP_EXTRA_VERSION="-SecPatched" so PHP_VERSION / phpversion() / Apache SAPI
+#   identify as PHP 5.2.17-SecPatched, and display "(5.2.17+sec202612)" in the php -v banner.
+#
+--- php-5.2.17.orig/configure
++++ php-5.2.17/configure
+@@ -2165,7 +2165,7 @@
+ PHP_MAJOR_VERSION=5
+ PHP_MINOR_VERSION=2
+ PHP_RELEASE_VERSION=17
+-PHP_EXTRA_VERSION=""
++PHP_EXTRA_VERSION="-SecPatched"
+ PHP_VERSION="$PHP_MAJOR_VERSION.$PHP_MINOR_VERSION.$PHP_RELEASE_VERSION$PHP_EXTRA_VERSION"
+ PHP_VERSION_ID=`expr $PHP_MAJOR_VERSION \* 10000 + $PHP_MINOR_VERSION \* 100 + $PHP_RELEASE_VERSION`
+ 
+--- php-5.2.17.orig/configure.in
++++ php-5.2.17/configure.in
+@@ -42,7 +42,7 @@
+ PHP_MAJOR_VERSION=5
+ PHP_MINOR_VERSION=2
+ PHP_RELEASE_VERSION=17
+-PHP_EXTRA_VERSION=""
++PHP_EXTRA_VERSION="-SecPatched"
+ PHP_VERSION="$PHP_MAJOR_VERSION.$PHP_MINOR_VERSION.$PHP_RELEASE_VERSION$PHP_EXTRA_VERSION"
+ PHP_VERSION_ID=`expr [$]PHP_MAJOR_VERSION \* 10000 + [$]PHP_MINOR_VERSION \* 100 + [$]PHP_RELEASE_VERSION`
+ 
+--- php-5.2.17.orig/main/php_version.h
++++ php-5.2.17/main/php_version.h
+@@ -3,6 +3,6 @@
+ #define PHP_MAJOR_VERSION 5
+ #define PHP_MINOR_VERSION 2
+ #define PHP_RELEASE_VERSION 17
+-#define PHP_EXTRA_VERSION ""
+-#define PHP_VERSION "5.2.17"
++#define PHP_EXTRA_VERSION "-SecPatched"
++#define PHP_VERSION "5.2.17-SecPatched"
+ #define PHP_VERSION_ID 50217
+--- php-5.2.17.orig/sapi/cli/php_cli.c
++++ php-5.2.17/sapi/cli/php_cli.c
+@@ -804,7 +804,7 @@
+ 				}
+ 
+ 				request_started = 1;
+-				php_printf("PHP %s (%s) (built: %s %s) %s\nCopyright (c) 1997-2010 The PHP Group\n%s",
++				php_printf("PHP %s (5.2.17+sec202612) (%s) (built: %s %s) %s\nCopyright (c) 1997-2010 The PHP Group\n%s",
+ 					PHP_VERSION, sapi_module.name, __DATE__, __TIME__,
+ #if ZEND_DEBUG && defined(HAVE_GCOV)
+ 					"(DEBUG GCOV)",

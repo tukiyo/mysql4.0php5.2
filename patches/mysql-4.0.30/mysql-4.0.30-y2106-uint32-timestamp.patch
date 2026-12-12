@@ -1,0 +1,154 @@
+--- mysql-4.0.30.orig/sql/mysql_priv.h
++++ mysql-4.0.30/sql/mysql_priv.h
+@@ -115,10 +115,10 @@
+ #define PROCESS_LIST_WIDTH 100
+ 
+ /* Time handling defaults */
+-#define TIMESTAMP_MAX_YEAR 2038
++#define TIMESTAMP_MAX_YEAR 2106
+ #define YY_PART_YEAR	   70
+ #define TIMESTAMP_MIN_YEAR (1900 + YY_PART_YEAR - 1)
+-#define TIMESTAMP_MAX_VALUE 2145916799
++#define TIMESTAMP_MAX_VALUE 4294967295UL
+ #define TIMESTAMP_MIN_VALUE 1
+ #define PRECISION_FOR_DOUBLE 53
+ #define PRECISION_FOR_FLOAT  24
+--- mysql-4.0.30.orig/sql/time.cc
++++ mysql-4.0.30/sql/time.cc
+@@ -142,7 +142,7 @@
+   }
+   *my_timezone= current_timezone;
+   
+-  if (tmp < TIMESTAMP_MIN_VALUE || tmp > TIMESTAMP_MAX_VALUE)
++  if (tmp < TIMESTAMP_MIN_VALUE || tmp > (time_t) TIMESTAMP_MAX_VALUE)
+     tmp= 0;
+   
+   return (long) tmp;
+--- mysql-4.0.30.orig/sql/field.h
++++ mysql-4.0.30/sql/field.h
+@@ -585,11 +585,11 @@
+   {
+ #ifdef WORDS_BIGENDIAN
+     if (table->db_low_byte_first)
+-      return sint4korr(ptr);
++      return (long) uint4korr(ptr);
+ #endif
+-    long tmp;
+-    longget(tmp,ptr);
+-    return tmp;
++    uint32 tmp;
++    ulongget(tmp,ptr);
++    return (long) tmp;
+   }
+   bool get_date(TIME *ltime,bool fuzzydate);
+   bool get_time(TIME *ltime);
+--- mysql-4.0.30.orig/sql/field.cc
++++ mysql-4.0.30/sql/field.cc
+@@ -2494,7 +2494,7 @@
+ 
+ void Field_timestamp::store(const char *from,uint len)
+ {
+-  long tmp=(long) str_to_timestamp(from,len);
++  uint32 tmp=(uint32) str_to_timestamp(from,len);
+ #ifdef WORDS_BIGENDIAN
+   if (table->db_low_byte_first)
+   {
+@@ -2629,7 +2629,7 @@
+     temp=uint4korr(ptr);
+   else
+ #endif
+-    longget(temp,ptr);
++    ulongget(temp,ptr);
+ 
+   if (temp == 0L)				// No time
+     return(0);					/* purecov: inspected */
+@@ -2652,8 +2652,7 @@
+     }
+     if (year_flag && (max_int_rep_len == 8 || max_int_rep_len == 14))
+     {
+-      res=res*(longlong) 10000+(part_time+
+-				((part_time < YY_PART_YEAR) ? 2000 : 1900));
++      res=res*(longlong) 10000+(l_time->tm_year + 1900);
+       len+=2;
+     }
+     else
+@@ -2681,7 +2680,7 @@
+     temp=uint4korr(ptr);
+   else
+ #endif
+-    longget(temp,ptr);
++    ulongget(temp,ptr);
+ 
+   if (temp == 0L)
+   {				      /* Zero time is "000000" */
+@@ -2712,14 +2711,9 @@
+     }
+     if (year_flag && full_year)
+     {
+-      if (part_time < YY_PART_YEAR)
+-      {
+-	*to++='2'; *to++='0'; /* purecov: inspected */
+-      }
+-      else
+-      {
+-	*to++='1'; *to++='9';
+-      }
++      int century = (l_time->tm_year + 1900) / 100;
++      *to++ = (char) ('0' + (century / 10));
++      *to++ = (char) ('0' + (century % 10));
+     }
+     *to++=(char) ('0'+((uint) part_time/10));
+     *to++=(char) ('0'+((uint) part_time % 10));
+@@ -2738,13 +2732,13 @@
+ 
+ bool Field_timestamp::get_date(TIME *ltime, bool fuzzydate)
+ {
+-  long temp;
++  uint32 temp;
+ #ifdef WORDS_BIGENDIAN
+   if (table->db_low_byte_first)
+     temp=uint4korr(ptr);
+   else
+ #endif
+-    longget(temp,ptr);
++    ulongget(temp,ptr);
+   if (temp == 0L)
+   {				      /* Zero time is "000000" */
+     if (!fuzzydate)
+@@ -2777,20 +2771,20 @@
+ 
+ int Field_timestamp::cmp(const char *a_ptr, const char *b_ptr)
+ {
+-  int32 a,b;
++  uint32 a,b;
+ #ifdef WORDS_BIGENDIAN
+   if (table->db_low_byte_first)
+   {
+-    a=sint4korr(a_ptr);
+-    b=sint4korr(b_ptr);
++    a=uint4korr(a_ptr);
++    b=uint4korr(b_ptr);
+   }
+   else
+ #endif
+   {
+-  longget(a,a_ptr);
+-  longget(b,b_ptr);
++    ulongget(a,a_ptr);
++    ulongget(b,b_ptr);
+   }
+-  return ((uint32) a < (uint32) b) ? -1 : ((uint32) a > (uint32) b) ? 1 : 0;
++  return (a < b) ? -1 : (a > b) ? 1 : 0;
+ }
+ 
+ void Field_timestamp::sort_string(char *to,uint length __attribute__((unused)))
+@@ -2823,7 +2817,8 @@
+ 
+ void Field_timestamp::set_time()
+ {
+-  long tmp= (long) current_thd->query_start();
++  time_t now = current_thd->query_start();
++  uint32 tmp = (now < TIMESTAMP_MIN_VALUE || now > (time_t) TIMESTAMP_MAX_VALUE) ? 0 : (uint32) now;
+ #ifdef WORDS_BIGENDIAN
+   if (table->db_low_byte_first)
+   {
