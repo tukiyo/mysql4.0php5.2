@@ -47,9 +47,11 @@ static void php_mysql40_close_link(zend_resource *rsrc)
 	}
 	rsrc->ptr = NULL;
 	if (conn->hash_key) {
-		zval *existing = zend_hash_find(&MYSQL40_G(open_links), conn->hash_key);
-		if (existing && Z_TYPE_P(existing) == IS_PTR && Z_PTR_P(existing) == rsrc) {
-			zend_hash_del(&MYSQL40_G(open_links), conn->hash_key);
+		if (MYSQL40_G(open_links_active)) {
+			zval *existing = zend_hash_find(&MYSQL40_G(open_links), conn->hash_key);
+			if (existing && Z_TYPE_P(existing) == IS_PTR && Z_PTR_P(existing) == rsrc) {
+				zend_hash_del(&MYSQL40_G(open_links), conn->hash_key);
+			}
 		}
 		zend_string_release(conn->hash_key);
 		conn->hash_key = NULL;
@@ -265,7 +267,7 @@ static zend_resource *php_mysql40_connect_internal(
 			if (socket) efree(socket);
 			return rsrc;
 		}
-	} else if (!new_link) {
+	} else if (!new_link && MYSQL40_G(open_links_active)) {
 		zval *existing = zend_hash_find(&MYSQL40_G(open_links), hash_key);
 		if (existing && Z_TYPE_P(existing) == IS_PTR) {
 			zend_resource *existing_res = (zend_resource *)Z_PTR_P(existing);
@@ -326,7 +328,9 @@ static zend_resource *php_mysql40_connect_internal(
 	} else {
 		rsrc = zend_register_resource(conn, le_link);
 		conn->hash_key = hash_key; /* transfers ownership */
-		zend_hash_update_ptr(&MYSQL40_G(open_links), hash_key, rsrc);
+		if (MYSQL40_G(open_links_active)) {
+			zend_hash_update_ptr(&MYSQL40_G(open_links), hash_key, rsrc);
+		}
 		MYSQL40_G(num_links)++;
 	}
 
@@ -1581,11 +1585,13 @@ PHP_RINIT_FUNCTION(mysql40)
 	MYSQL40_G(last_connect_error) = NULL;
 	MYSQL40_G(last_connect_errno) = 0;
 	zend_hash_init(&MYSQL40_G(open_links), 4, NULL, NULL, 0);
+	MYSQL40_G(open_links_active) = 1;
 	return SUCCESS;
 }
 
 PHP_RSHUTDOWN_FUNCTION(mysql40)
 {
+	MYSQL40_G(open_links_active) = 0;
 	php_mysql40_set_default_link(NULL);
 	zend_hash_destroy(&MYSQL40_G(open_links));
 	if (MYSQL40_G(last_connect_error)) {

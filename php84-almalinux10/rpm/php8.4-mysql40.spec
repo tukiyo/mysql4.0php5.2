@@ -1,6 +1,6 @@
 %global debug_package %{nil}
 Name:           php8.4-mysql40
-Version:        1.0.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        Native PHP 8.4 extension for MySQL 4.0 (statically linked libmysqlclient.a)
 License:        PHP-3.01 and GPLv2
@@ -39,5 +39,8 @@ cp -a /usr/local/sbin/rebuild_mysql40.sh %{buildroot}/usr/local/sbin/rebuild_mys
 /usr/local/sbin/rebuild_mysql40.sh
 
 %changelog
+* Sun Dec 13 2026 Local Maintainer <root@localhost> - 1.0.1-1
+- Fix php-fpm request-shutdown UAF/SIGSEGV by guarding open_links HashTable access after RSHUTDOWN (open_links_active flag).
+
 * Sat Dec 12 2026 Local Maintainer <root@localhost> - 1.0.0-1
 - Initial AlmaLinux 10 AppStream PHP 8.4 native mysql40.so extension with statically linked MySQL 4.0.30 libmysqlclient.a and rebuild_mysql40.sh.

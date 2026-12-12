@@ -292,7 +292,22 @@ class DB
         return $parsed;
     }
 
-    public static function connect($dsn, $options = array())
+    /**
+     * Dispatch DB::connect() via __callStatic so legacy subclasses such as
+     * `class LegacyDB extends DB { function connect($dsn) { return DB::connect($dsn); } }`
+     * do not trigger PHP 8's fatal "Cannot make static method DB::connect() non static".
+     */
+    public static function __callStatic($name, $arguments)
+    {
+        if (strtolower($name) === 'connect') {
+            $dsn = array_key_exists(0, $arguments) ? $arguments[0] : null;
+            $options = array_key_exists(1, $arguments) ? $arguments[1] : array();
+            return self::_connect_impl($dsn, $options);
+        }
+        throw new Error("Call to undefined static method DB::{$name}()");
+    }
+
+    protected static function _connect_impl($dsn, $options = array())
     {
         $dsninfo = self::parseDSN($dsn);
         $type = strtolower((string)$dsninfo['phptype']);

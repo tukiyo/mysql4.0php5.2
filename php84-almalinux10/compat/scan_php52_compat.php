@@ -24,6 +24,7 @@ if (PHP_SAPI !== 'cli') {
 
 $mode = 'check';
 $fixUnquoted = false;
+$includeHtml = false;
 $backup = true;
 $targets = array();
 
@@ -35,10 +36,12 @@ for ($i = 1; $i < $argc; $i++) {
         $mode = 'fix';
     } elseif ($arg === '--fix-unquoted-keys') {
         $fixUnquoted = true;
+    } elseif ($arg === '--include-html') {
+        $includeHtml = true;
     } elseif ($arg === '--no-backup') {
         $backup = false;
     } elseif ($arg === '-h' || $arg === '--help') {
-        echo "Usage: scan_php52_compat.php [--check | --fix] [--fix-unquoted-keys] [--no-backup] <path...>\n";
+        echo "Usage: scan_php52_compat.php [--check | --fix] [--fix-unquoted-keys] [--include-html] [--no-backup] <path...>\n";
         exit(0);
     } else {
         $targets[] = $arg;
@@ -46,11 +49,11 @@ for ($i = 1; $i < $argc; $i++) {
 }
 
 if (empty($targets)) {
-    fwrite(STDERR, "Usage: scan_php52_compat.php [--check | --fix] [--fix-unquoted-keys] [--no-backup] <path...>\n");
+    fwrite(STDERR, "Usage: scan_php52_compat.php [--check | --fix] [--fix-unquoted-keys] [--include-html] [--no-backup] <path...>\n");
     exit(2);
 }
 
-function collect_php_files(array $paths): array
+function collect_php_files(array $paths, bool $includeHtml): array
 {
     $files = array();
     foreach ($paths as $p) {
@@ -59,8 +62,17 @@ function collect_php_files(array $paths): array
         } elseif (is_dir($p)) {
             $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($p, FilesystemIterator::SKIP_DOTS));
             foreach ($it as $fi) {
-                if ($fi->isFile() && preg_match('/\.(php|inc|phtml)$/i', $fi->getFilename())) {
+                if (!$fi->isFile()) {
+                    continue;
+                }
+                $fname = $fi->getFilename();
+                if (preg_match('/\.(php|inc|phtml)$/i', $fname)) {
                     $files[] = $fi->getPathname();
+                } elseif ($includeHtml && preg_match('/\.html?$/i', $fname)) {
+                    $raw = @file_get_contents($fi->getPathname());
+                    if ($raw !== false && strpos($raw, '<?') !== false) {
+                        $files[] = $fi->getPathname();
+                    }
                 }
             }
         } else {
@@ -238,8 +250,52 @@ function process_code(string $code, array &$report, bool $rewriteUnquoted): stri
     $newCode = preg_replace_callback(
         '/(?<!\$)(\$[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*(?:->[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*|\[[^\]]*\])*)\{([^{};"\r\n]+)\}/',
         function ($m) use (&$report) {
-            $report['fixes'][] = "curly-offset: {$m[0]} -> {$m[1]}[{$m[2]}]";
-            return $m[1] . '[' . $m[2] . ']';
+            $idx = trim($m[2]);
+            $isSuperglobal = (bool)preg_match('/^\$_(?:SERVER|GET|POST|COOKIE|REQUEST|SESSION|ENV|FILES)$/', $m[1]);
+            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $idx) && ($isSuperglobal || !is_likely_constant($idx))) {
+                $idx = "'" . $idx . "'";
+            }
+            $report['fixes'][] = "curly-offset: {$m[0]} -> {$m[1]}[{$idx}]";
+            return $m[1] . '[' . $idx . ']';
+        },
+        $code
+    );
+    if ($newCode !== null) {
+        $code = $newCode;
+    }
+
+    // Auto-fix `=& count(...)` -> `= count(...)` (Fatal in PHP 7+/8+)
+    $newCode = preg_replace_callback(
+        '/=\s*&\s*(count|sizeof|strlen|intval|strval)\s*\(/i',
+        function ($m) use (&$report) {
+            $report['fixes'][] = "ref-builtin: {$m[0]} -> = {$m[1]}(";
+            return '= ' . $m[1] . '(';
+        },
+        $code
+    );
+    if ($newCode !== null) {
+        $code = $newCode;
+    }
+
+    // Auto-fix 0-argument mktime() -> time() (ArgumentCountError in PHP 8.0+)
+    $newCode = preg_replace_callback(
+        '/\bmktime\s*\(\s*\)/i',
+        function ($m) use (&$report) {
+            $report['fixes'][] = "mktime-0arg: {$m[0]} -> time()";
+            return 'time()';
+        },
+        $code
+    );
+    if ($newCode !== null) {
+        $code = $newCode;
+    }
+
+    // Auto-fix unquoted define(BARE_CONST, ...) -> define('BARE_CONST', ...)
+    $newCode = preg_replace_callback(
+        '/\bdefine\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*,/',
+        function ($m) use (&$report) {
+            $report['fixes'][] = "unquoted-define: define({$m[1]}, ...) -> define('{$m[1]}', ...)";
+            return "define('{$m[1]}',";
         },
         $code
     );
@@ -295,7 +351,7 @@ function process_code(string $code, array &$report, bool $rewriteUnquoted): stri
     return $code;
 }
 
-$files = collect_php_files($targets);
+$files = collect_php_files($targets, $includeHtml);
 $totalFiles = count($files);
 $fixedFiles = 0;
 $lintErrors = 0;

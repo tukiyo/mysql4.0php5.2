@@ -4,7 +4,7 @@
 extern zend_module_entry mysql40_module_entry;
 #define phpext_mysql40_ptr &mysql40_module_entry
 
-#define PHP_MYSQL40_VERSION "1.0.0"
+#define PHP_MYSQL40_VERSION "1.0.1"
 
 #ifdef ZTS
 #include "TSRM.h"
@@ -32,6 +32,7 @@ typedef struct _php_mysql40_res {
 ZEND_BEGIN_MODULE_GLOBALS(mysql40)
 	zend_resource *default_link;
 	HashTable open_links;
+	zend_bool open_links_active;
 	zend_long num_links;
 	zend_long num_persistent;
 	zend_long connect_timeout;

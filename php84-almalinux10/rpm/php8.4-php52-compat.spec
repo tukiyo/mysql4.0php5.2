@@ -1,6 +1,6 @@
 %global debug_package %{nil}
 Name:           php8.4-php52-compat
-Version:        1.0.0
+Version:        1.0.1
 Release:        1%{?dist}
 Summary:        PHP 5.2.17 -> AlmaLinux 10 AppStream PHP 8.4 compatibility kit
 License:        PHP-3.01
@@ -32,5 +32,10 @@ cp -a /usr/local/bin/scan_php52_compat.php %{buildroot}/usr/local/bin/scan_php52
 /usr/local/bin/scan_php52_compat.php
 
 %changelog
+* Sun Dec 13 2026 Local Maintainer <root@localhost> - 1.0.1-1
+- Dispatch DB::connect() via __callStatic so legacy PEAR::DB subclasses overriding non-static connect() work unmodified in PHP 8.4.
+- Document required internal_encoding = SJIS + zend.multibyte/script_encoding settings in 99-php52-compat.ini.
+- Enhance scan_php52_compat.php (--include-html, =& count(), 0-arg mktime(), unquoted define(), and curly-offset quoting).
+
 * Sat Dec 12 2026 Local Maintainer <root@localhost> - 1.0.0-1
 - Initial PHP 5.2.17 compatibility layer, PEAR::DB shim, php.ini config, and legacy syntax scanner for AlmaLinux 10 AppStream PHP 8.4.
