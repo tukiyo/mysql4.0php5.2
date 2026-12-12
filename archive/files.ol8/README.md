@@ -5,13 +5,10 @@ Oracle Linux 8.10 (`x86_64`) 向けビルドに必要な追加ファイルおよ
 ## 格納ファイル
 - `openssl-1.1.1k-19.el8_10.src.rpm`
   - Oracle Linux 8.10 (`ol8_baseos_latest`) 公式 SRPM。
-- `openssl-1.1.1k-allow-expired-certificates.patch`
-  - `crypto/x509/x509_vfy.c` の `x509_check_cert_time()` 先頭に `return 1;` を追加し、証明書の有効期限切れでも検証エラーとしないパッチ（旧 CentOS 6 / OpenSSL 1.0.x 時代の運用方針を踏襲）。
-  - SRPM の `Release` を `19.1.allowexpired%{?dist}` に上げて再ビルドするため、OS 標準の `openssl` / `openssl-libs` / `openssl-devel` とそのまま差し替え可能。
-- `php-5.2.17-openssl111.patch`
-  - PHP 5.2.17 (`ext/openssl/openssl.c`, `ext/openssl/xp_ssl.c`) を OpenSSL 1.1.1k の不透明構造体（`EVP_MD_CTX`, `EVP_CIPHER_CTX`, `EVP_PKEY`, `RSA`, `DSA`, `DH`）および `OPENSSL_NO_SSL2` / `OPENSSL_NO_EGD` に対応させるパッチ。
 - `package-rpms.sh`
   - 全パッケージを `rpmbuild -bb` で RPM 化し、パッチ済み OpenSSL 1.1.1k RPM 群と合わせて `/build/` へ出力するスクリプト。
+
+※ 共通パッチ（`openssl-1.1.1k-allow-expired-certificates.patch` / `php-5.2.17-openssl111.patch`）はトップレベルの `../patches/` に集約しています。
 
 ## ビルドコマンド
 

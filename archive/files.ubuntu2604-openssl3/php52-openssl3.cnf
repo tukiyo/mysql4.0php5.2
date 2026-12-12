@@ -1,0 +1,17 @@
+# OpenSSL 3.x configuration loaded by PHP 5.2 (ext/openssl) on Ubuntu 26.04
+# Enables legacy algorithms (RC4 for openssl_seal/open, RC2 for PKCS7, MD4)
+# without modifying the system-wide /etc/ssl/openssl.cnf.
+openssl_conf = openssl_init
+
+[openssl_init]
+providers = provider_sect
+
+[provider_sect]
+default = default_sect
+legacy = legacy_sect
+
+[default_sect]
+activate = 1
+
+[legacy_sect]
+activate = 1

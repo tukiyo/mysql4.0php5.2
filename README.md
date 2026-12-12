@@ -1,6 +1,18 @@
 # tukiyo/mysql4.0php5.2
 
-## Dockerfileについて
+## ディレクトリ構成
+
+| パス | 内容 |
+| :--- | :--- |
+| `secpatched/` | **現行メイン（SecPatched 版）**: `alt-php52` (`PHP 5.2.17-SecPatched (5.2.17+sec202612)`) + `opt-mysql4` (`4.0.30-Y2106-local`)（`almalinux10/`・`al2027/`・`al2023/`・`centos6/`） |
+| `patches/` | 他ディストリビューションへ流用可能な共通パッチ群（`php-5.2.17/`・`mysql-4.0.30/`・`openssl/`・`CHANGELOG.md`） |
+| `Dockerfile/` | 従来版のうち引き続き参照する **CentOS 6 / CentOS 7** 用 Dockerfile（`files.centos6/`・`files.centos7/` と対） |
+| `files/`, `etc/` | 全構成で共有するソースアーカイブ・設定テンプレート |
+| `archive/` | 旧 OS 構成・未 SecPatched 版・実験資料の退避先（`centos5`, `centos8`, `debian10`, `ubuntu*`, `ol8`, `almalinux9`, 調査 HTML） |
+
+---
+
+## Dockerfileについて（従来メモ）
 
 * ubuntu 20.04用
     * ubuntu2004

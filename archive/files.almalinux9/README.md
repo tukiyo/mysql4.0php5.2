@@ -10,9 +10,9 @@ AlmaLinux 9.9 (`x86_64`) 向けビルドに必要な追加ファイルおよび�
 
 ## 格納ファイル
 - `compat-openssl11-1.1.1k-5.el9_9.5.src.rpm`（AlmaLinux 9 公式 AppStream-Source SRPM）
-- `openssl-1.1.1k-allow-expired-certificates.patch`（`crypto/x509/x509_vfy.c` の `x509_check_cert_time()` へ `return 1;` を挿入）
-- `php-5.2.17-openssl111.patch`（PHP 5.2.17 の OpenSSL 1.1.1k 対応＋`OBJ_sn2nid` 修正パッチ）
 - `package-rpms.sh`（全 RPM + `xdebug52.so` を `/build/` へ出力）
+
+※ 共通パッチ（`openssl-1.1.1k-allow-expired-certificates.patch` / `php-5.2.17-openssl111.patch`）はトップレベルの `../patches/` に集約しています。
 
 ## ビルドコマンド
 
