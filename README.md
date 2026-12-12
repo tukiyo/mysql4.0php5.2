@@ -23,6 +23,7 @@ MySQL 4.0（旧 16 バイトパスワード認証 `scramble_323`・`ujis`/`sjis`
 | [`patches/`](patches/) | 他ディストリビューションへ流用可能な共通パッチ群（`php-5.2.17/`・`mysql-4.0.30/`・`openssl/`・[`CHANGELOG.md`](patches/CHANGELOG.md)） |
 | `Dockerfile/`, `files.centos6/`, `files.centos7/` | 従来版の CentOS 6 / CentOS 7 向け Dockerfile・補助ファイル |
 | `files/`, `etc/` | 各構成で共有するソースアーカイブ・設定テンプレート |
+| [`docs/almalinux10-mysql4-operations.md`](docs/almalinux10-mysql4-operations.md) | AlmaLinux 10 での MySQL 4.0 / PHP-FPM 長期運用・移行チェックリスト（`thread_cache`・`LimitNOFILE`・`MALLOC_ARENA_MAX` 等） |
 | [`archive/`](archive/) | 旧 OS 構成・未 SecPatched 検証版・調査資料の退避先 |
 
 ---

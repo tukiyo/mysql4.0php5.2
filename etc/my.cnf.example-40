@@ -4,6 +4,8 @@ datadir=/var/lib/mysql
 
 default-character-set=sjis
 max_allowed_packet=512M # for insert big data
+thread_cache=64        # required on modern glibc (EL10) to avoid per-thread RSS growth
+max_connections=200
 
 #log=/tmp/query.log
 log-long-format
