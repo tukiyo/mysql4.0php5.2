@@ -1,4 +1,4 @@
-# files.almalinux10-openssl3
+# secpatched/almalinux10 (AlmaLinux 10 OpenSSL 3.x)
 
 AlmaLinux 10 (`x86_64_v2` / `x86_64`) で **システム標準の OpenSSL 3.x（`libssl.so.3` / `libcrypto.so.3`）のみ** を使用して PHP 5.2.17 + MySQL 4.0.30 スタックをビルド・RPM 化するためのパッチおよび設定ファイル群です。
 
@@ -11,21 +11,21 @@ AlmaLinux 10 (`x86_64_v2` / `x86_64`) で **システム標準の OpenSSL 3.x（
 - **期限切れ証明書の検証許可（独立パッチ）**: `php-5.2.17-openssl3-allow-expired-certificates.patch` により、PHP 側の `setup_verify()`・`verify_callback()`・`php_openssl_apply_verification_policy()`・`php_SSL_new_from_context()` で期限切れ証明書（および `notBefore` 以前）をエラーにしません。
 
 ## 格納ファイル
-- `php-5.2.17-openssl3.patch`（PHP 5.2.17 の OpenSSL 3.x + SHA-1 + `legacy` プロバイダ + TLS 1.0 対応パッチ）
-- `php-5.2.17-openssl3-allow-expired-certificates.patch`（PHP 5.2 側の期限切れ証明書許可パッチ）
-- `php52-openssl3.cnf`（`/etc/php52-openssl3.cnf` へ配置される PHP 専用 OpenSSL 3 設定）
-- `package-rpms.sh`（全 10 RPM + `xdebug52.so` を `/build/` へ出力）
+- `Dockerfile`（AlmaLinux 10 `x86_64_v2` 向けビルド定義）
+- `package-rpms.sh`（`alt-php52` / `opt-mysql4` など全 9 RPM + `xdebug52.so` を `/build/` へ出力）
+
+※ 共通パッチ（PHP 5.2.17-SecPatched 01..12+99 / MySQL 4.0.30-Y2106 / OpenSSL）は `../../patches/`、共通ソース（`libmcrypt-2.5.8.tar.gz` 等）は `../../files/` を参照します。
 
 ## ビルドコマンド
 
 ```bash
 # BuildKit / buildx がある場合
-docker build --platform linux/amd64 -f Dockerfile/almalinux10-openssl3 -t tukiyo3/mysql4.0php5.2:almalinux10-openssl3-x86_64 .
+docker build --platform linux/amd64 -f secpatched/almalinux10/Dockerfile -t tukiyo3/mysql4.0php5.2:almalinux10-openssl3-x86_64 .
 
 # buildx が無い環境（legacy docker build）で AlmaLinux 10 x86_64_v2 を指定する場合
 docker build \
   --build-arg BASE_IMAGE=almalinux/10-base@sha256:db235c8d727515545eeb2b4856791b25c4f49424490c7e999540079d11feb9b0 \
-  -f Dockerfile/almalinux10-openssl3 \
+  -f secpatched/almalinux10/Dockerfile \
   -t tukiyo3/mysql4.0php5.2:almalinux10-openssl3-x86_64 .
 ```
 

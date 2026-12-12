@@ -1,54 +1,69 @@
-ARG BASE_IMAGE=almalinux/10-base:latest
+ARG BASE_IMAGE=public.ecr.aws/amazonlinux/amazonlinux:2027
 FROM ${BASE_IMAGE}
 
-# Enable CRB & EPEL 10 (AlmaLinux altarch x86_64_v2 auto-configured by epel-release)
-RUN dnf install -y --setopt=install_weak_deps=False dnf-plugins-core epel-release \
- && dnf config-manager --set-enabled crb \
- && dnf install -y --setopt=install_weak_deps=False \
-    gcc gcc-c++ make patch diffutils file tar gzip bzip2 findutils which procps-ng \
-    automake autoconf libtool redhat-rpm-config rpm-build \
-    openssl openssl-devel \
-    ncurses-devel libxml2-devel httpd httpd-devel mod_ssl \
-    zlib-devel libjpeg-turbo-devel libpng-devel freetype-devel \
-    libxcrypt-devel mhash-devel expat-devel bison flex byacc perl perl-core \
- && dnf clean all
+ENV TZ=Asia/Tokyo \
+    LANG=C.UTF-8 \
+    LC_ALL=C.UTF-8 \
+    QA_RPATHS=0x003F
 
-ENV CFG_GUESS="/usr/lib/rpm/redhat/config.guess" \
-    CFG_SUB="/usr/lib/rpm/redhat/config.sub" \
-    C14="gcc -std=gnu89 -fpermissive -fsigned-char -fcommon -Wno-implicit-function-declaration -Wno-implicit-int -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-return-mismatch" \
-    CXX14="g++ -std=gnu++98 -fpermissive -fsigned-char"
+# Base build toolchain & runtime dependencies (Amazon Linux 2027: dnf5, GCC 16, OpenSSL 3.5.8)
+RUN dnf5 install -y --setopt=install_weak_deps=False \
+      gcc gcc-c++ make automake autoconf libtool bison flex patch diffutils \
+      tar bzip2 gzip xz findutils rpm-build file shadow-utils which procps-ng \
+      ncurses-devel zlib-ng-compat-devel libxml2-devel libxcrypt-devel \
+      libpng-devel libjpeg-turbo-devel freetype-devel \
+      openssl openssl-devel \
+      httpd httpd-devel mod_ssl \
+ && dnf5 clean all
+
+ENV C16="gcc -std=gnu89 -fpermissive -fsigned-char -fcommon -Wno-implicit-function-declaration -Wno-implicit-int -Wno-incompatible-pointer-types -Wno-int-conversion -Wno-return-mismatch" \
+    CXX16="g++ -std=gnu++98 -fpermissive -fsigned-char" \
+    CFG_GUESS="/usr/share/automake-1.18/config.guess" \
+    CFG_SUB="/usr/share/automake-1.18/config.sub"
 
 WORKDIR /usr/local/src
 
 #----------------
-# 1. libmcrypt 2.5.8 (dropped from EL10 / EPEL 10)
+# 1. libmcrypt 2.5.8 & mhash 0.9.9.9 (not in Amazon Linux 2027 repos)
 #----------------
-COPY files.almalinux10-openssl3/libmcrypt-2.5.8.tar.gz /usr/local/src/
+COPY files/libmcrypt-2.5.8.tar.gz files/mhash-0.9.9.9.tar.bz2 /usr/local/src/
 RUN tar xzf libmcrypt-2.5.8.tar.gz \
  && cd libmcrypt-2.5.8 \
  && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
  && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
- && CC="$C14" CXX="$CXX14" ./configure --prefix=/opt/libmcrypt --disable-posix-threads \
+ && CC="$C16" CXX="$CXX16" ./configure --prefix=/opt/libmcrypt --disable-posix-threads \
  && make -j"$(nproc)" \
  && make install \
  && ln -sfn /opt/libmcrypt/lib /opt/libmcrypt/lib64 \
  && echo "/opt/libmcrypt/lib" > /etc/ld.so.conf.d/opt-libmcrypt.conf \
+ && cd /usr/local/src \
+ && tar xjf mhash-0.9.9.9.tar.bz2 \
+ && cd mhash-0.9.9.9 \
+ && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
+ && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
+ && CC="$C16" ac_cv_func_malloc_0_nonnull=yes ./configure --prefix=/opt/mhash \
+ && make -j"$(nproc)" \
+ && make install \
+ && ln -sfn /opt/mhash/lib /opt/mhash/lib64 \
+ && echo "/opt/mhash/lib" > /etc/ld.so.conf.d/opt-mhash.conf \
  && ldconfig
 
 #----------------
-# 2. MySQL 4.0.30
+# 2. MySQL 4.0.30-Y2106-local (with Y2106 uint32 TIMESTAMP patch)
 #----------------
 COPY files/mysql-4.0.30.tar.gz /usr/local/src/
+COPY patches/mysql-4.0.30/mysql-4.0.30-y2106-uint32-timestamp.patch /usr/local/src/
 COPY etc/my.cnf.example-40 /etc/my.cnf.example-40
 RUN tar xzf mysql-4.0.30.tar.gz \
  && cd mysql-4.0.30 \
+ && patch -p1 --fuzz=0 < /usr/local/src/mysql-4.0.30-y2106-uint32-timestamp.patch \
  && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
  && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
- && CC="$C14" \
-    CXX="$CXX14" \
+ && CC="$C16" \
+    CXX="$CXX16" \
     CFLAGS="-O1 -fwrapv -fno-strict-aliasing -fno-delete-null-pointer-checks -DHAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1 -Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype" \
     CXXFLAGS="-O1 -std=gnu++98 -fpermissive -fsigned-char -fwrapv -fno-strict-aliasing -fno-delete-null-pointer-checks -DHAVE_GETHOSTBYNAME_R_GLIBC2_STYLE=1 -Dpthread_mutexattr_setkind_np=pthread_mutexattr_settype" \
-    ./configure --prefix=/opt/mysql40 --with-charset=ujis --with-extra-charsets=sjis \
+    ./configure --prefix=/opt/mysql40 --with-charset=ujis --with-extra-charsets=sjis --with-server-suffix=-Y2106-local \
  && (grep -q "^#define HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE 1" config.h || echo "#define HAVE_GETHOSTBYNAME_R_GLIBC2_STYLE 1" >> config.h) \
  && make -j"$(nproc)" \
  && make install \
@@ -62,35 +77,25 @@ RUN tar xzf mysql-4.0.30.tar.gz \
  && /opt/mysql40/libexec/mysqld --version
 
 #----------------
-# 3. httpd 2.2.34 (--disable-ssl; Apache 2.4 mod_ssl handles HTTPS)
-#----------------
-COPY files.ubuntu/httpd-2.2.34.tar.gz /usr/local/src/
-RUN tar xzf httpd-2.2.34.tar.gz \
- && cd httpd-2.2.34 \
- && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
- && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
- && CC="$C14" ./configure --prefix=/opt/apache22 --enable-mpms-shared=all --enable-mods-shared=all --disable-ssl \
- && make -j"$(nproc)" \
- && make install
-
-#----------------
-# 4. flex 2.5.4a & re2c 0.16 & lemon
+# 3. flex 2.5.4a & re2c 0.16 & lemon
 #----------------
 COPY files/flex-2.5.4a.tar.gz files/re2c-0.16.tar.gz files/lemon.c /usr/local/src/
-RUN gcc -o /usr/local/bin/lemon lemon.c \
+RUN $C16 -o /usr/local/bin/lemon lemon.c \
  && tar xzf flex-2.5.4a.tar.gz \
- && (cd flex-2.5.4 && CC="$C14" ./configure --prefix=/opt/flex && make -j"$(nproc)" && make install) \
+ && (cd flex-2.5.4 && find . -name config.guess -exec cp "$CFG_GUESS" {} \; && find . -name config.sub -exec cp "$CFG_SUB" {} \; && CC="$C16" ./configure --prefix=/opt/flex && make -j"$(nproc)" && make install) \
  && tar xzf re2c-0.16.tar.gz \
- && (cd re2c-0.16 && cp "$CFG_GUESS" "$CFG_SUB" . && CC="$C14" CXX="$CXX14" ./configure --prefix=/opt/re2c && make -j"$(nproc)" && make install)
+ && (cd re2c-0.16 && cp "$CFG_GUESS" "$CFG_SUB" . && CC="$C16" CXX="$CXX16" ./configure --prefix=/opt/re2c && make -j"$(nproc)" && make install)
 
 #----------------
-# 5. PHP 5.2.17 (linked purely to AlmaLinux 10 system OpenSSL 3.x + SHA-1 + TLS 1.0 + allow-expired)
+# 4. PHP 5.2.17-SecPatched (system OpenSSL 3.5.8 + SHA-1 + TLS 1.0 + allow-expired + CVE 01..12)
 #----------------
 COPY files/php-5.2.17.tar.bz2 /usr/local/src/
-COPY files/php-patch/ /usr/local/src/php-patch/
-COPY files.almalinux10-openssl3/php-5.2.17-openssl3.patch /usr/local/src/
-COPY files.almalinux10-openssl3/php-5.2.17-openssl3-allow-expired-certificates.patch /usr/local/src/
-COPY files.almalinux10-openssl3/php52-openssl3.cnf /etc/php52-openssl3.cnf
+COPY patches/php-5.2.17/base/ /usr/local/src/php-patch/
+COPY patches/php-5.2.17/openssl/php-5.2.17-openssl3.patch /usr/local/src/
+COPY patches/php-5.2.17/openssl/php-5.2.17-openssl3-allow-expired-certificates.patch /usr/local/src/
+COPY patches/php-5.2.17/security/ /usr/local/src/php-sec-patches/
+COPY patches/CHANGELOG.md /usr/local/src/CHANGELOG.md
+COPY patches/openssl/php52-openssl3.cnf /etc/php52-openssl3.cnf
 RUN tar jxf php-5.2.17.tar.bz2 \
  && cd php-5.2.17 \
  && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
@@ -100,8 +105,9 @@ RUN tar jxf php-5.2.17.tar.bz2 \
  && patch -p0 -b < /usr/local/src/php-patch/php_functions.patch \
  && patch -p1 < /usr/local/src/php-5.2.17-openssl3.patch \
  && patch -p1 < /usr/local/src/php-5.2.17-openssl3-allow-expired-certificates.patch \
- && CC="$C14" \
-    CXX="$CXX14" \
+ && for p in /usr/local/src/php-sec-patches/[0-9][0-9]-*.patch; do patch -p1 --fuzz=0 < "$p"; done \
+ && CC="$C16" \
+    CXX="$CXX16" \
     CFLAGS="-O2 -DATTRIBUTE_UNUSED=" \
     ./configure \
       --prefix=/usr/local/php \
@@ -113,12 +119,13 @@ RUN tar jxf php-5.2.17.tar.bz2 \
       --with-mysql=shared,/opt/mysql \
       --with-pdo-mysql=shared,/opt/mysql \
       --with-openssl=/usr \
-      --with-mhash=shared,/usr \
+      --with-mhash=shared,/opt/mhash \
       --with-mcrypt=shared,/opt/libmcrypt \
       --enable-sockets \
       --enable-pcntl \
       --enable-sigchild \
       --with-gd=shared \
+      --enable-exif \
       --with-jpeg-dir=/usr \
       --with-png-dir=/usr \
       --with-zlib \
@@ -136,7 +143,7 @@ RUN tar jxf php-5.2.17.tar.bz2 \
  && /usr/local/php/bin/php -v
 
 #----------------
-# 6. Xdebug 2.2.7 & PHP/Apache config & PEAR (offline)
+# 5. Xdebug 2.2.7 & PHP/Apache config & PEAR (offline)
 #----------------
 COPY files/xdebug-2.2.7.tgz /usr/local/src/
 COPY files/pear/ /usr/local/src/pear/
@@ -146,7 +153,9 @@ COPY etc/httpd/conf.d/php.conf /etc/httpd/conf.d/php.conf
 RUN tar xzf /usr/local/src/xdebug-2.2.7.tgz -C /usr/local/src \
  && cd /usr/local/src/xdebug-2.2.7 \
  && /usr/local/php/bin/phpize \
- && CC="$C14" ./configure --enable-xdebug --with-php-config=/usr/local/php/bin/php-config \
+ && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
+ && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
+ && CC="$C16" ./configure --enable-xdebug --with-php-config=/usr/local/php/bin/php-config \
  && make -j"$(nproc)" \
  && cp modules/xdebug.so /usr/local/php/lib/php/extensions/xdebug52.so \
  && echo "LoadModule php5_module modules/libphp5.so" > /etc/httpd/conf.modules.d/10-php52.conf \
@@ -157,7 +166,7 @@ RUN tar xzf /usr/local/src/xdebug-2.2.7.tgz -C /usr/local/src \
  && /usr/local/php/bin/pear install --offline /usr/local/src/pear/PHP_Beautifier-0.1.15.tgz
 
 #----------------
-# 7. Ruby 1.8.7-p374 (without ext/openssl) + mysql-ruby 2.8.2 + ruby-dbi 0.1.1
+# 6. Ruby 1.8.7-p374 (without ext/openssl) + mysql-ruby 2.8.2 + ruby-dbi 0.1.1
 #----------------
 COPY files.centos7/ruby-1.8.7-p374.tar.bz2 /usr/local/src/
 COPY files/ruby/ /usr/local/src/ruby/
@@ -166,7 +175,7 @@ RUN tar xf /usr/local/src/ruby-1.8.7-p374.tar.bz2 -C /usr/local/src \
  && rm -rf ext/openssl \
  && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
  && find . -name config.sub   -exec cp "$CFG_SUB" {} \; \
- && CC="$C14 -fwrapv -fno-strict-aliasing" \
+ && CC="$C16 -fwrapv -fno-strict-aliasing" \
     CFLAGS="-O2 -fsigned-char -fwrapv -fno-strict-aliasing" \
     ./configure --prefix=/opt/ruby18 --enable-pthread \
  && make -j"$(nproc)" \
@@ -195,9 +204,7 @@ RUN cd /usr/local/src/ruby \
  && /opt/ruby18/bin/ruby -rmysql -rdbi -e 'puts "mysql-ruby & ruby-dbi OK: #{Mysql::VERSION}"'
 
 #----------------
-# 8. Package all RPMs into /build
+# 7. Package all RPMs into /build
 #----------------
-COPY files.almalinux10-openssl3/package-rpms.sh /usr/local/src/package-rpms.sh
+COPY secpatched/al2027/package-rpms.sh /usr/local/src/package-rpms.sh
 RUN chmod +x /usr/local/src/package-rpms.sh && /usr/local/src/package-rpms.sh
-
-WORKDIR /build
