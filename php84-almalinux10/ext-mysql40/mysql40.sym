@@ -1,0 +1,7 @@
+{
+  global:
+    get_module;
+    mysql40_module_entry;
+  local:
+    *;
+};
