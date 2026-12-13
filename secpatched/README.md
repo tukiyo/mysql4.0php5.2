@@ -9,13 +9,13 @@
 
 ## 対象ディストリビューション一覧
 
-| ディレクトリ | 対象 OS | アーキテクチャ | PHP パッケージ | OpenSSL / 期限切れ対応 | RPM 出力先 |
+| ディレクトリ | 対象 OS | アーキテクチャ | PHP パッケージ | OpenSSL / 期限切れ対応 | 移行ガイド |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| [`almalinux10/`](almalinux10/) | AlmaLinux 10 (`x86_64_v2`) | `x86_64` | `local-php` | System OpenSSL 3.5.x + `opt-openssl-allow-expired` | `rpm.almalinux10-openssl3.x86_64/` |
-| [`al2023/`](al2023/) | Amazon Linux 2023 (EOL 2029-06) | `x86_64` / `aarch64` | `local-php` | System OpenSSL 3.5.8 + `opt-openssl-allow-expired` | `rpm.al2023.x86_64/` |
-| [`al2027/`](al2027/) | Amazon Linux 2027 (Preview) | `aarch64` / `x86_64` | `local-php` | System OpenSSL 3.5.8 + `opt-openssl-allow-expired` (`mod_ssl-ossl.so`) | `rpm.al2027.aarch64/` |
-| [`centos6/`](centos6/) | CentOS 6.10 (`Vault` + `EPEL 6`) | `x86_64` | `local-php` | System OpenSSL 1.0.1e（`files.centos6/` で併用可） | `rpm.centos6-secpatched.x86_64/` |
-| [`centos5.i386/`](centos5.i386/) | CentOS 5.11 (`Vault` + `EPEL 5`) | `i386` | `local-php` | System OpenSSL 0.9.8e（`files.centos5/` で併用可） | `rpm.centos5-secpatched.i386/` |
+| [`almalinux10/`](almalinux10/) | AlmaLinux 10 (`x86_64_v2`) | `x86_64` | `local-php` | System OpenSSL 3.5.x + `opt-openssl-allow-expired` | [`docs/almalinux10-migration-guide.md`](../docs/almalinux10-migration-guide.md) |
+| [`al2023/`](al2023/) | Amazon Linux 2023 (EOL 2029-06) | `x86_64` / `aarch64` | `local-php` | System OpenSSL 3.5.8 + `opt-openssl-allow-expired` | [`docs/al2023-migration-guide.md`](../docs/al2023-migration-guide.md) |
+| [`al2027/`](al2027/) | Amazon Linux 2027 (Preview) | `aarch64` / `x86_64` | `local-php` | System OpenSSL 3.5.8 + `opt-openssl-allow-expired` (`mod_ssl-ossl.so`) | [`docs/al2027-migration-guide.md`](../docs/al2027-migration-guide.md) |
+| [`centos6/`](centos6/) | CentOS 6.10 (`Vault` + `EPEL 6`) | `x86_64` | `local-php` | System OpenSSL 1.0.1e（`files.centos6/` で併用可） | [`docs/centos5-centos6-migration-guide.md`](../docs/centos5-centos6-migration-guide.md) |
+| [`centos5.i386/`](centos5.i386/) | CentOS 5.11 (`Vault` + `EPEL 5`) | `i386` | `local-php` | System OpenSSL 0.9.8e（`files.centos5/` で併用可） | [`docs/centos5-centos6-migration-guide.md`](../docs/centos5-centos6-migration-guide.md) |
 
 ## ビルド例（リポジトリルートから実行）
 

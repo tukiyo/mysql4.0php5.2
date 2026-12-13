@@ -23,6 +23,10 @@ MySQL 4.0（旧 16 バイトパスワード認証 `scramble_323`・`ujis`/`sjis`
 | [`patches/`](patches/) | 他ディストリビューションへ流用可能な共通パッチ群（`php-5.2.17/`・`mysql-4.0.30/`・`openssl/`・[`CHANGELOG.md`](patches/CHANGELOG.md)） |
 | `Dockerfile/`, `files.centos5/`, `files.centos6/`, `files.centos7/` | 従来版の CentOS 6 / 7 向け Dockerfile、および CentOS 5 / 6 用期限切れ証明書許可 `openssl` RPM ビルド定義 |
 | `files/`, `etc/` | 各構成で共有するソースアーカイブ・設定テンプレート |
+| [`docs/almalinux10-migration-guide.md`](docs/almalinux10-migration-guide.md) | **段階移行ガイド（AlmaLinux 10）**: CentOS 5/6 → AlmaLinux 10 (PHP 5.2) → AlmaLinux 10 (PHP 8.4) の構成図・切替・切り戻し手順 |
+| [`docs/al2023-migration-guide.md`](docs/al2023-migration-guide.md) | **段階移行ガイド（Amazon Linux 2023）**: AWS EC2 上での PHP 5.2 移行 → OS 標準 PHP 8.4 移行手順 |
+| [`docs/al2027-migration-guide.md`](docs/al2027-migration-guide.md) | **先行検証・移行ガイド（Amazon Linux 2027）**: Graviton (`arm64`)・公式 `mod_ssl-ossl.so` 切替手順 |
+| [`docs/centos5-centos6-migration-guide.md`](docs/centos5-centos6-migration-guide.md) | **延命・脱出ガイド（CentOS 5 / 6）**: 稼働中サーバへの `local-php` 単体適用・パッチ済み `openssl` 併用・次期 OS 移行準備 |
 | [`docs/almalinux10-mysql4-operations.md`](docs/almalinux10-mysql4-operations.md) | AlmaLinux 10 での MySQL 4.0 / PHP-FPM 長期運用・移行チェックリスト（`thread_cache`・`LimitNOFILE`・`MALLOC_ARENA_MAX` 等） |
 | [`archive/`](archive/) | 旧 OS 構成・未 SecPatched 検証版・調査資料の退避先 |
 
@@ -30,7 +34,8 @@ MySQL 4.0（旧 16 バイトパスワード認証 `scramble_323`・`ujis`/`sjis`
 
 ## 1. AlmaLinux 10 標準 AppStream PHP 8.4 + MySQL 4.0（推奨・移行向け）
 
-詳細は [`php84-almalinux10/README.md`](php84-almalinux10/README.md) を参照してください。
+詳細は [`php84-almalinux10/README.md`](php84-almalinux10/README.md) を参照してください。  
+現行 CentOS 5/6 から **AlmaLinux 10 (PHP 5.2) を経由して AlmaLinux 10 (PHP 8.4) へ段階移行する手順と構成図** は [`docs/almalinux10-migration-guide.md`](docs/almalinux10-migration-guide.md) にまとめています。
 
 ### 主な特徴
 - **外部リポジトリ不使用（Remi 不要）**: AlmaLinux 10 標準 AppStream の `php8.4-*`（`x86_64_v2` / `x86-64-v3` / `aarch64` 共通）のみを使用。
