@@ -7,10 +7,59 @@ OUT=/build
 DIST="amzn2023"
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS} "$OUT"
 
+OSSL_VER="$(cat /opt/openssl-allow-expired/.version)"
+
 build_spec() {
   local spec="$1"
   rpmbuild -bb --define "_topdir $RPMBUILD" "$spec"
 }
+
+# 0. opt-openssl-allow-expired (isolated OpenSSL 3.x under /opt/openssl-allow-expired)
+cat <<EOF > "$RPMBUILD/SPECS/opt-openssl-allow-expired.spec"
+%define debug_package %{nil}
+%define _build_id_links none
+%define __os_install_post %{nil}
+Name: opt-openssl-allow-expired
+Version: ${OSSL_VER}
+Release: 1.${DIST}
+Summary: Isolated OpenSSL 3.x allowing expired certificates under /opt/openssl-allow-expired
+License: Apache-2.0
+AutoReqProv: no
+Requires: glibc, zlib
+
+%description
+Amazon Linux 2023 OpenSSL ${OSSL_VER} rebuilt with expired-certificate acceptance
+(crypto/x509/x509_vfy.c) and installed isolated under /opt/openssl-allow-expired.
+Does NOT register in /etc/ld.so.conf.d/ and never replaces OS openssl-libs.
+Activate selectively for Apache httpd via a systemd drop-in setting
+LD_LIBRARY_PATH=/opt/openssl-allow-expired/lib64 and
+OPENSSL_CONF=/opt/openssl-allow-expired/openssl.cnf.
+
+%install
+mkdir -p %{buildroot}/opt %{buildroot}/usr/share/doc/opt-openssl-allow-expired
+cp -a /opt/openssl-allow-expired %{buildroot}/opt/
+rm -f %{buildroot}/opt/openssl-allow-expired/.version
+cp -a /usr/local/src/openssl-3.5-allow-expired-certificates.patch %{buildroot}/usr/share/doc/opt-openssl-allow-expired/
+cat <<'DROPIN' > %{buildroot}/usr/share/doc/opt-openssl-allow-expired/httpd-openssl-allow-expired.conf.example
+# Copy to /etc/systemd/system/httpd.service.d/10-openssl-allow-expired.conf
+# then run: systemctl daemon-reload && systemctl restart httpd
+[Service]
+Environment="LD_LIBRARY_PATH=/opt/openssl-allow-expired/lib64"
+Environment="OPENSSL_CONF=/opt/openssl-allow-expired/openssl.cnf"
+DROPIN
+
+%files
+/opt/openssl-allow-expired
+/usr/share/doc/opt-openssl-allow-expired
+
+%changelog
+* Sun Dec 13 2026 SecPatched Maintainer <root@localhost> - ${OSSL_VER}-1.${DIST}
+- Initial isolated build of Amazon Linux 2023 OpenSSL ${OSSL_VER} under /opt/openssl-allow-expired
+- Patch crypto/x509/x509_vfy.c (ossl_x509_check_cert_time) to allow expired certificates
+- Bundle /opt/openssl-allow-expired/openssl.cnf (legacy + rh-allow-sha1-signatures + TLSv1 + SECLEVEL=0)
+- Provide httpd systemd drop-in example under /usr/share/doc/opt-openssl-allow-expired/
+EOF
+build_spec "$RPMBUILD/SPECS/opt-openssl-allow-expired.spec"
 
 # 1. opt-libmcrypt-2.5.8
 cat <<EOF > "$RPMBUILD/SPECS/opt-libmcrypt.spec"
@@ -172,44 +221,50 @@ cp -a /opt/re2c %{buildroot}/opt/
 EOF
 build_spec "$RPMBUILD/SPECS/local-re2c.spec"
 
-# 6. alt-php52-5.2.17 (PHP 5.2.17-SecPatched, OpenSSL 3.5.8 + allow-expired + CVE 01..12)
-cat <<EOF > "$RPMBUILD/SPECS/alt-php52.spec"
+# 6. local-php-5.2.17-2.sec202612.amzn2023 (local-php layout: zero /etc/*, PEAR split, bin/php stripped only, exif disabled)
+cat <<EOF > "$RPMBUILD/SPECS/local-php.spec"
 %define debug_package %{nil}
 %define _build_id_links none
-Name: alt-php52
+%define __os_install_post %{nil}
+Name: local-php
 Version: 5.2.17
-Release: SecPatched.local.ossl3.${DIST}
-Summary: PHP 5.2.17-SecPatched (Security Patched) CLI, Apache 2.4 module, extensions and Xdebug 2.2.7
+Release: 2.sec202612.${DIST}
+Summary: PHP 5.2.17-SecPatched (5.2.17+sec202612) with CVE 01..12 backports for Amazon Linux 2023
 License: PHP
 AutoReqProv: no
-Provides: alt-php = 5.2.17, local-php = 5.2.17
-Obsoletes: local-php < 5.2.17-999
 Requires: openssl-libs >= 1:3.0, opt-mysql4, opt-libmcrypt, opt-mhash, httpd, libxml2, libpng, libjpeg-turbo, freetype, libxcrypt, zlib
 
 %description
-PHP 5.2.17-SecPatched (5.2.17+sec202612) linked to Amazon Linux 2023 system OpenSSL 3.5.x,
-with SHA-1 signature support, TLS 1.0 fixed (tls://) + TLS 1.0-1.3 (ssl://),
-legacy provider (RC4/RC2/MD4), expired certificate verification bypass,
-and security backports 01..12 (CVE-2011-4885, CVE-2006-7243, CVE-2015-4024,
-CVE-2011-1938, CVE-2013-6420, CVE-2014-3597, CVE-2011-1148,
-CVE-2026-109618, CVE-2026-109619, CVE-2016-7478, CVE-2016-9137,
-CVE-2018-7584, CVE-2019-9638, CVE-2019-9639, CVE-2018-14883, CVE-2019-6977).
+PHP 5.2.17-SecPatched (5.2.17+sec202612) for Amazon Linux 2023 built against
+system OpenSSL 3.x ABI (libssl.so.3 / libcrypto.so.3) and Apache 2.4 with 12 CVE
+security backport patches (01..12), matching the CentOS 5/6/AlmaLinux 10 local-php layout.
+Excludes all /etc/* files so existing host configuration is never touched on
+rpm -Uvh (sample configs are bundled under /usr/share/doc/local-php/etc-samples/).
+Expired-certificate support is handled at the OpenSSL layer via the optional
+opt-openssl-allow-expired package.
 
 %install
 mkdir -p %{buildroot}/usr/local %{buildroot}/usr/lib64/httpd/modules \
-         %{buildroot}/etc/httpd/conf.d %{buildroot}/etc/httpd/conf.modules.d \
-         %{buildroot}/etc/php.d %{buildroot}/usr/share/doc/alt-php52/patches
+         %{buildroot}/usr/share/doc/local-php/patches \
+         %{buildroot}/usr/share/doc/local-php/etc-samples/php.d \
+         %{buildroot}/usr/share/doc/local-php/etc-samples/httpd/conf.d \
+         %{buildroot}/usr/share/doc/local-php/etc-samples/httpd/conf.modules.d
 cp -a /usr/local/php %{buildroot}/usr/local/
+rm -f %{buildroot}/usr/local/php/bin/pear \
+      %{buildroot}/usr/local/php/bin/peardev \
+      %{buildroot}/usr/local/php/bin/pecl \
+      %{buildroot}/usr/local/php/bin/php_beautifier \
+      %{buildroot}/usr/local/php/bin/gen_php_doc.sh \
+      %{buildroot}/usr/local/php/lib/php/extensions/xdebug52.so
 cp -a /usr/lib64/httpd/modules/libphp5.so %{buildroot}/usr/lib64/httpd/modules/
-cp -a /etc/php.ini %{buildroot}/etc/php.ini
-cp -a /etc/php.d/. %{buildroot}/etc/php.d/
-cp -a /etc/php52-openssl3.cnf %{buildroot}/etc/php52-openssl3.cnf
-cp -a /usr/local/src/CHANGELOG.md %{buildroot}/usr/share/doc/alt-php52/CHANGELOG.md
-cp -a /usr/local/src/php-5.2.17-openssl3.patch %{buildroot}/usr/share/doc/alt-php52/patches/
-cp -a /usr/local/src/php-5.2.17-openssl3-allow-expired-certificates.patch %{buildroot}/usr/share/doc/alt-php52/patches/
-cp -a /usr/local/src/php-sec-patches/. %{buildroot}/usr/share/doc/alt-php52/patches/
-echo "LoadModule php5_module modules/libphp5.so" > %{buildroot}/etc/httpd/conf.modules.d/10-php52.conf
-cp -a /etc/httpd/conf.d/php.conf %{buildroot}/etc/httpd/conf.d/php.conf
+strip %{buildroot}/usr/local/php/bin/php
+cp -a /usr/local/src/CHANGELOG.md %{buildroot}/usr/share/doc/local-php/CHANGELOG.md
+cp -a /usr/local/src/php-5.2.17-openssl3.patch %{buildroot}/usr/share/doc/local-php/patches/
+cp -a /usr/local/src/php-sec-patches/. %{buildroot}/usr/share/doc/local-php/patches/
+cp -a /etc/php.ini %{buildroot}/usr/share/doc/local-php/etc-samples/php.ini
+cp -a /etc/php.d/. %{buildroot}/usr/share/doc/local-php/etc-samples/php.d/
+cp -a /etc/httpd/conf.d/php.conf %{buildroot}/usr/share/doc/local-php/etc-samples/httpd/conf.d/php.conf
+cp -a /etc/httpd/conf.modules.d/10-php52.conf %{buildroot}/usr/share/doc/local-php/etc-samples/httpd/conf.modules.d/10-php52.conf
 
 %post
 install -o apache -g apache -m 0770 -d /var/lib/php/session
@@ -217,41 +272,55 @@ install -o apache -g apache -m 0770 -d /var/lib/php/session
 %files
 /usr/local/php
 /usr/lib64/httpd/modules/libphp5.so
-/etc/httpd/conf.modules.d/10-php52.conf
-/etc/httpd/conf.d/php.conf
-%config(noreplace) /etc/php.ini
-%config(noreplace) /etc/php52-openssl3.cnf
-/etc/php.d
-/usr/share/doc/alt-php52
+/usr/share/doc/local-php
 
 %changelog
-* Sat Dec 12 2026 Local Maintainer <root@localhost> - 5.2.17-SecPatched.local.ossl3.${DIST}
-- Build PHP 5.2.17-SecPatched (5.2.17+sec202612) for Amazon Linux 2023 with OpenSSL 3.5.x and security patches 01..12
+* Sun Dec 13 2026 SecPatched Maintainer <root@localhost> - 5.2.17-2.sec202612.${DIST}
+- Convert package format from alt-php52 to CentOS 5/6/AlmaLinux 10 local-php layout
+- Remove PHP-side expired-certificate patch (delegated to opt-openssl-allow-expired)
+- Disable ext/exif by default (matching 2021 legacy builds; CVE-2019-9638 patch retained in source)
+- Exclude all /etc/* files and PEAR CLI wrappers for safe rpm -Uvh (bundle samples in /usr/share/doc/local-php/etc-samples/)
+- Strip /usr/local/php/bin/php only (keep libphp5.so and extensions/*.so unstripped)
 EOF
-build_spec "$RPMBUILD/SPECS/alt-php52.spec"
+build_spec "$RPMBUILD/SPECS/local-php.spec"
 
 # 7. local-pear-1.0
 cat <<EOF > "$RPMBUILD/SPECS/local-pear.spec"
 %define debug_package %{nil}
 %define _build_id_links none
+%define __os_install_post %{nil}
+%define _binaries_in_noarch_packages_terminate_build 0
 Name: local-pear
 Version: 1.0
 Release: 1.${DIST}
-Summary: PEAR packages (DB-1.7.14, Var_Dump, Log, PHP_Beautifier)
+Summary: PEAR packages (DB-1.7.14, Var_Dump, Log, PHP_Beautifier) for local-php 5.2.17
 License: PHP
 BuildArch: noarch
 AutoReqProv: no
-Requires: alt-php52
+Requires: local-php = 5.2.17
 
 %description
-PEAR libraries installed under /usr/local/pear.
+Offline-installed PEAR libraries under /usr/local/pear and PEAR CLI scripts
+for local-php 5.2.17-SecPatched.
 
 %install
-mkdir -p %{buildroot}/usr/local
+mkdir -p %{buildroot}/usr/local %{buildroot}/usr/local/php/bin
 cp -a /usr/local/pear %{buildroot}/usr/local/
+for f in pear peardev pecl php_beautifier gen_php_doc.sh; do
+  if [ -e "/usr/local/php/bin/\$f" ]; then
+    cp -a "/usr/local/php/bin/\$f" %{buildroot}/usr/local/php/bin/
+  fi
+done
+{
+  echo "/usr/local/pear"
+  for f in pear peardev pecl php_beautifier gen_php_doc.sh; do
+    if [ -e "%{buildroot}/usr/local/php/bin/\$f" ]; then
+      echo "/usr/local/php/bin/\$f"
+    fi
+  done
+} > /tmp/local-pear.files
 
-%files
-/usr/local/pear
+%files -f /tmp/local-pear.files
 EOF
 build_spec "$RPMBUILD/SPECS/local-pear.spec"
 

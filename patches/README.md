@@ -40,26 +40,29 @@ patches/
 │   └── optional/
 │       └── gen_lex_hash.cc.patch          # 一部環境向け互換パッチ (-p0)
 └── openssl/
-    ├── README.md                          # OpenSSL 1.1.1k / 3.x 使い分けガイド
-    ├── openssl-1.1.1k-allow-expired-certificates.patch  # OpenSSL 1.1.1k 本体パッチ (-p1)
-    └── php52-openssl3.cnf                 # PHP 専用 OpenSSL 3.x 設定（/etc/php52-openssl3.cnf）
+    ├── README.md                                          # OpenSSL 3.5.x / 1.1.1k / 1.0.x 使い分けガイド
+    ├── openssl-3.5-allow-expired-certificates.patch       # OpenSSL 3.5.x 隔離ビルド用パッチ (-p1)
+    ├── opt-openssl3-allow-expired.cnf                     # /opt/openssl-allow-expired/openssl.cnf
+    ├── openssl-1.1.1k-allow-expired-certificates.patch    # OpenSSL 1.1.1k 本体パッチ (-p1)
+    └── php52-openssl3.cnf                                 # AL2023/AL2027 alt-php52 用設定（/etc/php52-openssl3.cnf）
 ```
 
 ## ディストリビューション別 選択早見表
 
 | 対象 OS / OpenSSL | PHP パッチ適用例 | OpenSSL 側対応 | MySQL 4.0.30 |
 | :--- | :--- | :--- | :--- |
-| **AlmaLinux 10 / RHEL 10 / Ubuntu 22.04–26.04**<br>（システム OpenSSL 3.x 利用） | `patches/php-5.2.17/apply.sh --openssl 3 --allow-expired` | `patches/openssl/php52-openssl3.cnf` を `/etc/php52-openssl3.cnf` に配置（OS の OpenSSL 本体は無改変） | `patches/mysql-4.0.30/apply.sh` |
+| **AlmaLinux 10 / Amazon Linux 2023 / Amazon Linux 2027**<br>（`local-php` + 隔離 OpenSSL 3.5.x） | `patches/php-5.2.17/apply.sh --openssl 3` | OS 公式 `openssl` SRPM へ `patches/openssl/openssl-3.5-allow-expired-certificates.patch` を当て `/opt/openssl-allow-expired/` に隔離配置し、`opt-openssl3-allow-expired.cnf` + `httpd.service` drop-in で適用（AL2027 は `00-ssl.conf` で `mod_ssl-ossl.so` を選択） | `patches/mysql-4.0.30/apply.sh` |
+| **Ubuntu 22.04–26.04 等の任意 OpenSSL 3.x 環境**<br>（PHP 側切替を使う場合） | `patches/php-5.2.17/apply.sh --openssl 3 --allow-expired` | `patches/openssl/php52-openssl3.cnf` を `/etc/php52-openssl3.cnf` に配置（OS の OpenSSL 本体は無改変） | `patches/mysql-4.0.30/apply.sh` |
 | **AlmaLinux 9 / Rocky 9 / Oracle Linux 8 / Ubuntu 20.04**<br>（OpenSSL 1.1.1k 利用） | `patches/php-5.2.17/apply.sh --openssl 1.1.1` | 期限切れ証明書許可が必要な場合は OpenSSL 1.1.1k ソースに `patches/openssl/openssl-1.1.1k-allow-expired-certificates.patch` を適用 | `patches/mysql-4.0.30/apply.sh` |
-| **CentOS 6 / 7 等**<br>（OpenSSL 1.0.2u 利用） | `patches/php-5.2.17/apply.sh --openssl none` | 既存 OpenSSL 1.0.2u ビルド手順を維持（詳細は `patches/openssl/README.md`） | `patches/mysql-4.0.30/apply.sh` |
+| **CentOS 5 / CentOS 6**<br>（OS 標準 OpenSSL 0.9.8e / 1.0.1e） | `patches/php-5.2.17/apply.sh --openssl none --no-base` | 期限切れ証明書許可が必要な場合は `files.centos5/`・`files.centos6/` のパッチ済み `openssl` RPM を併用 | `patches/mysql-4.0.30/apply.sh` |
 
 ## クイックスタート（別ディストリでの流用手順）
 
 ```bash
-# 1. PHP 5.2.17 (例: OpenSSL 3.x 環境 + 期限切れ証明書許可 + ESM セキュリティ修正)
+# 1. PHP 5.2.17 (例: OpenSSL 3.x 環境 + SecPatched セキュリティ修正)
 tar jxf php-5.2.17.tar.bz2
-/path/to/patches/php-5.2.17/apply.sh --src ./php-5.2.17 --openssl 3 --allow-expired
-install -m 0644 /path/to/patches/openssl/php52-openssl3.cnf /etc/php52-openssl3.cnf
+/path/to/patches/php-5.2.17/apply.sh --src ./php-5.2.17 --openssl 3
+```
 
 # 2. MySQL 4.0.30 (2106 年対応)
 tar zxf mysql-4.0.30.tar.gz

@@ -42,10 +42,10 @@ OpenSSL 1.0.2 / 1.1.1 / 3.x いずれの構成でも適用できます。
 ## 自動適用スクリプト（`apply.sh`）の使い方
 
 ```bash
-# OpenSSL 3.x + 期限切れ証明書許可 + セキュリティパッチ + ESM 表記
+# OpenSSL 3.x + 期限切れ証明書許可（PHP 側）+ セキュリティパッチ + SecPatched 表記
 ./apply.sh --src /path/to/php-5.2.17 --openssl 3 --allow-expired
 
-# OpenSSL 1.1.1 + セキュリティパッチ + ESM 表記
+# OpenSSL 1.1.1 + セキュリティパッチ + SecPatched 表記
 ./apply.sh --src /path/to/php-5.2.17 --openssl 1.1.1
 
 # OpenSSL 1.0.2 (OpenSSL パッチ不要) + セキュリティパッチのみ（バージョン表記は 5.2.17 のまま）

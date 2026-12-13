@@ -6,8 +6,8 @@ RUN dnf install -y --setopt=install_weak_deps=False dnf-plugins-core epel-releas
  && dnf config-manager --set-enabled crb \
  && dnf install -y --setopt=install_weak_deps=False \
     gcc gcc-c++ make patch diffutils file tar gzip bzip2 findutils which procps-ng \
-    automake autoconf libtool redhat-rpm-config rpm-build \
-    openssl openssl-devel \
+    automake autoconf libtool redhat-rpm-config rpm-build git-core \
+    openssl openssl-devel lksctp-tools-devel \
     ncurses-devel libxml2-devel httpd httpd-devel mod_ssl \
     zlib-devel libjpeg-turbo-devel libpng-devel freetype-devel \
     libxcrypt-devel mhash-devel expat-devel bison flex byacc perl perl-core \
@@ -19,6 +19,50 @@ ENV CFG_GUESS="/usr/lib/rpm/redhat/config.guess" \
     CXX14="g++ -std=gnu++98 -fpermissive -fsigned-char"
 
 WORKDIR /usr/local/src
+
+#----------------
+# 0. Isolated OpenSSL 3.x with allow-expired-certificates patch under /opt/openssl-allow-expired
+#    Built from AlmaLinux 10 official openssl SRPM so ABI/SONAME/rh-allow-sha1-signatures match OS mod_ssl.
+#    NEVER registered in /etc/ld.so.conf.d/ (used only by httpd via systemd drop-in LD_LIBRARY_PATH).
+#----------------
+COPY patches/openssl/openssl-3.5-allow-expired-certificates.patch /usr/local/src/
+COPY patches/openssl/opt-openssl3-allow-expired.cnf /usr/local/src/
+RUN set -euo pipefail \
+ && mkdir -p /tmp/ossl-srpm \
+ && cd /tmp/ossl-srpm \
+ && dnf download --source --enablerepo=baseos-source openssl \
+ && rpm -ivh openssl-*.src.rpm \
+ && rpmbuild -bp --nodeps /root/rpmbuild/SPECS/openssl.spec >/dev/null \
+ && OSSL_SRC="$(ls -d /root/rpmbuild/BUILD/openssl-* | grep -v SPECPARTS | head -n 1)" \
+ && OSSL_VER="$(basename "$OSSL_SRC" | sed 's/^openssl-//')" \
+ && cd "$OSSL_SRC" \
+ && patch -p1 --fuzz=0 < /usr/local/src/openssl-3.5-allow-expired-certificates.patch \
+ && ./Configure \
+      --prefix=/opt/openssl-allow-expired \
+      --openssldir=/etc/pki/tls \
+      --libdir=lib64 \
+      --system-ciphers-file=/etc/crypto-policies/back-ends/opensslcnf.config \
+      zlib enable-camellia enable-seed enable-rfc3779 enable-sctp enable-sslkeylog \
+      enable-cms enable-md2 enable-rc5 enable-ktls -D_GNU_SOURCE \
+      no-mdc2 no-ec2m no-sm2 no-sm4 no-atexit \
+      shared linux-x86_64 \
+      -O2 -g -Wa,--noexecstack -DPURIFY \
+      '-DDEVRANDOM="\"/dev/urandom\""' \
+      -DOPENSSL_PEDANTIC_ZEROIZATION \
+      -Wl,-rpath,/opt/openssl-allow-expired/lib64 \
+      -Wl,--allow-multiple-definition \
+ && make -s -j"$(nproc)" build_inst_sw \
+ && make -s install_sw \
+ && rm -rf /opt/openssl-allow-expired/include \
+           /opt/openssl-allow-expired/lib64/*.a \
+           /opt/openssl-allow-expired/lib64/pkgconfig \
+           /opt/openssl-allow-expired/lib64/cmake \
+           /opt/openssl-allow-expired/bin/c_rehash \
+ && install -m 0644 /usr/local/src/opt-openssl3-allow-expired.cnf /opt/openssl-allow-expired/openssl.cnf \
+ && echo "$OSSL_VER" > /opt/openssl-allow-expired/.version \
+ && /opt/openssl-allow-expired/bin/openssl version \
+ && rm -rf /tmp/ossl-srpm /root/rpmbuild/BUILD/openssl-* /root/rpmbuild/SOURCES/* /root/rpmbuild/SPECS/openssl.spec \
+ && dnf clean all
 
 #----------------
 # 1. libmcrypt 2.5.8 (dropped from EL10 / EPEL 10)
@@ -74,15 +118,13 @@ RUN gcc -o /usr/local/bin/lemon lemon.c \
  && (cd re2c-0.16 && cp "$CFG_GUESS" "$CFG_SUB" . && CC="$C14" CXX="$CXX14" ./configure --prefix=/opt/re2c && make -j"$(nproc)" && make install)
 
 #----------------
-# 4. PHP 5.2.17 (system OpenSSL 3.x + SHA-1 + TLS 1.0 + allow-expired + CVE security backports)
+# 4. PHP 5.2.17-SecPatched (local-php layout matching CentOS 6: system OpenSSL 3.x API + CVE 01..12, no PHP-side expired-cert patch)
 #----------------
 COPY files/php-5.2.17.tar.bz2 /usr/local/src/
 COPY patches/php-5.2.17/base/ /usr/local/src/php-patch/
 COPY patches/php-5.2.17/openssl/php-5.2.17-openssl3.patch /usr/local/src/
-COPY patches/php-5.2.17/openssl/php-5.2.17-openssl3-allow-expired-certificates.patch /usr/local/src/
 COPY patches/php-5.2.17/security/ /usr/local/src/php-sec-patches/
 COPY patches/CHANGELOG.md /usr/local/src/CHANGELOG.md
-COPY patches/openssl/php52-openssl3.cnf /etc/php52-openssl3.cnf
 RUN tar jxf php-5.2.17.tar.bz2 \
  && cd php-5.2.17 \
  && find . -name config.guess -exec cp "$CFG_GUESS" {} \; \
@@ -91,7 +133,6 @@ RUN tar jxf php-5.2.17.tar.bz2 \
  && patch -p0 -b < /usr/local/src/php-patch/gmp.patch \
  && patch -p0 -b < /usr/local/src/php-patch/php_functions.patch \
  && patch -p1 < /usr/local/src/php-5.2.17-openssl3.patch \
- && patch -p1 < /usr/local/src/php-5.2.17-openssl3-allow-expired-certificates.patch \
  && for p in /usr/local/src/php-sec-patches/[0-9][0-9]-*.patch; do patch -p1 --fuzz=0 < "$p"; done \
  && CC="$C14" \
     CXX="$CXX14" \
@@ -112,7 +153,6 @@ RUN tar jxf php-5.2.17.tar.bz2 \
       --enable-pcntl \
       --enable-sigchild \
       --with-gd=shared \
-      --enable-exif \
       --with-jpeg-dir=/usr \
       --with-png-dir=/usr \
       --with-zlib \
@@ -130,14 +170,16 @@ RUN tar jxf php-5.2.17.tar.bz2 \
  && /usr/local/php/bin/php -v
 
 #----------------
-# 6. Xdebug 2.2.7 & PHP/Apache config & PEAR (offline)
+# 5. Xdebug 2.2.7 & PHP/Apache sample config & PEAR (offline)
 #----------------
 COPY files/xdebug-2.2.7.tgz /usr/local/src/
 COPY files/pear/ /usr/local/src/pear/
 COPY etc/php.ini /etc/php.ini
 COPY etc/php.d/ /etc/php.d/
 COPY etc/httpd/conf.d/php.conf /etc/httpd/conf.d/php.conf
-RUN tar xzf /usr/local/src/xdebug-2.2.7.tgz -C /usr/local/src \
+RUN EXT_DIR="$(/usr/local/php/bin/php-config --extension-dir)" \
+ && sed -i "s|^extension_dir = .*|extension_dir = \"${EXT_DIR}\"|" /etc/php.d/custom.ini \
+ && tar xzf /usr/local/src/xdebug-2.2.7.tgz -C /usr/local/src \
  && cd /usr/local/src/xdebug-2.2.7 \
  && /usr/local/php/bin/phpize \
  && CC="$C14" ./configure --enable-xdebug --with-php-config=/usr/local/php/bin/php-config \
@@ -151,7 +193,7 @@ RUN tar xzf /usr/local/src/xdebug-2.2.7.tgz -C /usr/local/src \
  && /usr/local/php/bin/pear install --offline /usr/local/src/pear/PHP_Beautifier-0.1.15.tgz
 
 #----------------
-# 7. Ruby 1.8.7-p374 (without ext/openssl) + mysql-ruby 2.8.2 + ruby-dbi 0.1.1
+# 6. Ruby 1.8.7-p374 (without ext/openssl) + mysql-ruby 2.8.2 + ruby-dbi 0.1.1
 #----------------
 COPY files.centos7/ruby-1.8.7-p374.tar.bz2 /usr/local/src/
 COPY files/ruby/ /usr/local/src/ruby/
@@ -189,7 +231,7 @@ RUN cd /usr/local/src/ruby \
  && /opt/ruby18/bin/ruby -rmysql -rdbi -e 'puts "mysql-ruby & ruby-dbi OK: #{Mysql::VERSION}"'
 
 #----------------
-# 8. Package all RPMs into /build
+# 7. Package all RPMs into /build
 #----------------
 COPY secpatched/almalinux10/package-rpms.sh /usr/local/src/package-rpms.sh
 RUN chmod +x /usr/local/src/package-rpms.sh && /usr/local/src/package-rpms.sh

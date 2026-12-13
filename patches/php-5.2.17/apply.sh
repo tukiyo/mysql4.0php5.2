@@ -18,9 +18,9 @@ Apply portable PHP 5.2.17-SecPatched patches to an extracted php-5.2.17 source t
 
 Options:
   --src <dir>          Path to extracted php-5.2.17 source directory (default: .)
-  --openssl <mode>     OpenSSL patch mode: 3 | 1.1.1 | 1.0 | none (default: 3)
-  --allow-expired      Also apply configurable expired-certificate bypass patch
-                       (applies when --openssl 3 or --openssl 1.0)
+  --openssl <mode>     OpenSSL patch mode: 3 | 1.1.1 | none (default: 3)
+  --allow-expired      Also apply PHP-side expired-certificate bypass patch
+                       (applies when --openssl 3; for Apache/mod_ssl use OpenSSL-side patches)
   --no-base            Skip base/ patches (libxml2, gmp, apache 2.4)
   --no-security        Skip security/01..12 CVE backport patches
   --no-version         Skip security/99-php-5.2.17-secpatched-version.patch
@@ -93,7 +93,8 @@ case "$OPENSSL_MODE" in
     ;;
   1.0)
     if [ "$ALLOW_EXPIRED" -eq 1 ]; then
-      run_patch -p1 "$SCRIPT_DIR/openssl/php-5.2.17-openssl10-allow-expired-certificates.patch" --fuzz=0
+      echo "Note: For OpenSSL 1.0.x (CentOS 6), expired-certificate bypass is applied to OpenSSL itself:" >&2
+      echo "      files.centos6/allow_expired_certificates/openssl-1.0.1e-58/" >&2
     fi
     ;;
   none)

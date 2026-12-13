@@ -1,22 +1,38 @@
 # SecPatched Builds (`PHP 5.2.17-SecPatched` + `MySQL 4.0.30-Y2106-local`)
 
-セキュリティバックポートパッチ 01〜12 を適用した **`alt-php52` (`PHP 5.2.17-SecPatched (5.2.17+sec202612)`)**、2106 年対応の **`opt-mysql4` (`4.0.30-Y2106-local`)**、および設定可能な期限切れ証明書許可（`[php52_compat] allow_expired_certs`、デフォルト `no`、`phpinfo()` 非露出、Apache 起動ログ出力）を採用した現行ビルド構成です。
+セキュリティバックポートパッチ 01〜12 を適用した **`PHP 5.2.17-SecPatched (5.2.17+sec202612)`** および 2106 年対応の **`opt-mysql4` (`4.0.30-Y2106-local`)** の各ディストリビューション向けビルド構成です。
+
+全ディストリビューションで **`local-php` 形式**（`local-php-5.2.17-2.sec202612`、`/etc/*` 非含有、`local-pear` 分離、PHP 側期限切れパッチなし、`ext/exif` 無効、`bin/php` のみ strip）に統一しています。
+
+- **AlmaLinux 10 / Amazon Linux 2023 / Amazon Linux 2027**: OS 本体の `openssl-libs` を汚さずに Apache 2.4 (`mod_ssl`) で期限切れ・SHA-1・TLS 1.0 証明書を扱える隔離版 **`opt-openssl-allow-expired`**（`/opt/openssl-allow-expired/`）を同梱（AL2027 は公式同梱の `mod_ssl-ossl.so` を使用）。
+- **CentOS 6 / CentOS 5**: 必要に応じて `files.centos6/`・`files.centos5/` のパッチ済み `openssl` RPM を併用。
 
 ## 対象ディストリビューション一覧
 
-| ディレクトリ | 対象 OS | アーキテクチャ | OpenSSL | RPM 出力先 |
-| :--- | :--- | :--- | :--- | :--- |
-| `almalinux10/` | AlmaLinux 10 (`x86_64_v2`) | `x86_64` | System OpenSSL 3.5.x | `rpm.almalinux10-openssl3.x86_64/` |
-| `al2027/` | Amazon Linux 2027 (Public Preview) | `aarch64` (Graviton) / `x86_64` (`v3`) | System OpenSSL 3.5.8 | `rpm.al2027.aarch64/` |
-| `al2023/` | Amazon Linux 2023 (Support end 2029-06) | `x86_64` / `aarch64` | System OpenSSL 3.5.8 | `rpm.al2023.x86_64/` |
-| `centos6/` | CentOS 6.10 (`Vault` + `EPEL 6 Archive`) | `x86_64` | System OpenSSL 1.0.1e | `rpm.centos6-secpatched.x86_64/` |
+| ディレクトリ | 対象 OS | アーキテクチャ | PHP パッケージ | OpenSSL / 期限切れ対応 | RPM 出力先 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| [`almalinux10/`](almalinux10/) | AlmaLinux 10 (`x86_64_v2`) | `x86_64` | `local-php` | System OpenSSL 3.5.x + `opt-openssl-allow-expired` | `rpm.almalinux10-openssl3.x86_64/` |
+| [`al2023/`](al2023/) | Amazon Linux 2023 (EOL 2029-06) | `x86_64` / `aarch64` | `local-php` | System OpenSSL 3.5.8 + `opt-openssl-allow-expired` | `rpm.al2023.x86_64/` |
+| [`al2027/`](al2027/) | Amazon Linux 2027 (Preview) | `aarch64` / `x86_64` | `local-php` | System OpenSSL 3.5.8 + `opt-openssl-allow-expired` (`mod_ssl-ossl.so`) | `rpm.al2027.aarch64/` |
+| [`centos6/`](centos6/) | CentOS 6.10 (`Vault` + `EPEL 6`) | `x86_64` | `local-php` | System OpenSSL 1.0.1e（`files.centos6/` で併用可） | `rpm.centos6-secpatched.x86_64/` |
+| [`centos5.i386/`](centos5.i386/) | CentOS 5.11 (`Vault` + `EPEL 5`) | `i386` | `local-php` | System OpenSSL 0.9.8e（`files.centos5/` で併用可） | `rpm.centos5-secpatched.i386/` |
 
 ## ビルド例（リポジトリルートから実行）
+
 ```bash
+# AlmaLinux 10 (x86_64_v2)
 docker build --platform linux/amd64 -f secpatched/almalinux10/Dockerfile -t tukiyo3/mysql4.0php5.2:almalinux10-openssl3-x86_64 .
-docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
-docker build --platform linux/amd64 -f secpatched/al2023/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2023-x86_64 .
-docker build --platform linux/amd64 -f secpatched/centos6/Dockerfile     -t tukiyo3/mysql4.0php5.2:centos6-secpatched .
+
+# Amazon Linux 2023 / 2027
+docker build --platform linux/amd64 -f secpatched/al2023/Dockerfile -t tukiyo3/mysql4.0php5.2:al2023-x86_64 .
+docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
+
+# CentOS 6 (x86_64)
+docker build --platform linux/amd64 -f secpatched/centos6/Dockerfile -t tukiyo3/mysql4.0php5.2:centos6-secpatched .
+
+# CentOS 5.11 (i386, 要ベースイメージ bootstrap-base.sh)
+./secpatched/centos5.i386/bootstrap-base.sh
+docker build -f secpatched/centos5.i386/Dockerfile -t tukiyo3/mysql4.0php5.2:centos5-i386-secpatched .
 ```
 
-共通パッチはトップレベルの `../patches/` を参照しています。
+共通パッチはトップレベルの [`../patches/`](../patches/) を参照しています。

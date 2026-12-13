@@ -1,10 +1,9 @@
 # CentOS 6 (x86_64) — SecPatched Stack
 #   - MySQL 4.0.30-Y2106-local (unsigned 32-bit TIMESTAMP up to 2106-02-07 06:28:15 UTC)
-#   - PHP 5.2.17-SecPatched (5.2.17+sec202612) — alt-php52
+#   - PHP 5.2.17-SecPatched (5.2.17+sec202612) — local-php-5.2.17-2.sec202612.el6
 #       * Security patches 01..12 + 99-secpatched-version
-#       * System OpenSSL 1.0.1e + configurable [php52_compat] allow_expired_certs (default: no)
-#       * Apache 2.2.15 startup log output; not exposed in phpinfo()
-#       * Built-in --enable-exif, shared mysql/pdo_mysql/gd/mcrypt/mhash
+#       * Stock system OpenSSL 1.0.1e (no custom PHP expired-cert patch, matching archive/centos6)
+#       * Shared mysql/pdo_mysql/gd/mcrypt/mhash (matches 2021 legacy build; exif disabled)
 #   - Xdebug 2.2.7, PEAR (offline), local-flex, local-re2c, mysql-ruby, ruby-dbi (native Ruby 1.8.7)
 #
 # Build from repository root:
@@ -79,16 +78,12 @@ RUN gcc -o /usr/local/bin/lemon lemon.c \
  && (cd re2c-0.16 && cp "$CFG_GUESS" "$CFG_SUB" . && ./configure --prefix=/opt/re2c && make -j"$(nproc)" -s && make install)
 
 #----------------
-# 4. PHP 5.2.17-SecPatched (CentOS 6 system OpenSSL 1.0.1e + configurable allow_expired_certs + CVE 01..12)
+# 4. PHP 5.2.17-SecPatched (CentOS 6 stock OpenSSL 1.0.1e + CVE 01..12 only, matching archive/centos6)
 #----------------
 COPY files/php-5.2.17.tar.bz2 /usr/local/src/
-COPY patches/php-5.2.17/openssl/php-5.2.17-openssl10-allow-expired-certificates.patch /usr/local/src/
 COPY patches/php-5.2.17/security/ /usr/local/src/php-sec-patches/
-COPY patches/CHANGELOG.md /usr/local/src/CHANGELOG.md
-COPY patches/openssl/php52-openssl10.cnf /etc/php52-openssl.cnf
 RUN tar jxf php-5.2.17.tar.bz2 \
  && cd php-5.2.17 \
- && patch -p1 --fuzz=0 < /usr/local/src/php-5.2.17-openssl10-allow-expired-certificates.patch \
  && for p in /usr/local/src/php-sec-patches/[0-9][0-9]-*.patch; do patch -p1 --fuzz=0 < "$p"; done \
  && PATH="/opt/flex/bin:/opt/re2c/bin:$PATH" ./configure --quiet \
       --prefix=/usr/local/php \
@@ -97,7 +92,6 @@ RUN tar jxf php-5.2.17.tar.bz2 \
       --disable-cgi \
       --enable-zend-multibyte \
       --enable-mbstring \
-      --enable-exif \
       --with-mysql=shared,/opt/mysql \
       --with-pdo-mysql=shared,/opt/mysql \
       --with-openssl \
@@ -166,5 +160,6 @@ RUN cd /usr/local/src \
 #----------------
 # 7. Package all RPMs into /build
 #----------------
+COPY patches/CHANGELOG.md /usr/local/src/CHANGELOG.md
 COPY secpatched/centos6/package-rpms.sh /usr/local/src/package-rpms.sh
 RUN chmod +x /usr/local/src/package-rpms.sh && /usr/local/src/package-rpms.sh

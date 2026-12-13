@@ -6,12 +6,14 @@ OpenSSL のバージョンによって、期限切れ証明書許可およびレ
 
 | ファイル | 対象 OpenSSL | 役割 |
 | :--- | :--- | :--- |
+| `openssl-3.5-allow-expired-certificates.patch` | OpenSSL 3.5.x（AlmaLinux 10 / AL2023 / AL2027 隔離ビルド `/opt/openssl-allow-expired/`） | `crypto/x509/x509_vfy.c` の `ossl_x509_check_cert_time()` で `X509_V_ERR_CERT_HAS_EXPIRED` をスキップするパッチ（`-p1`）。OS 標準の `openssl-libs` を汚さずに `httpd.service` の `LD_LIBRARY_PATH` で適用する方式（`opt-openssl-allow-expired` RPM）。 |
+| `opt-openssl3-allow-expired.cnf` | OpenSSL 3.5.x（`/opt/openssl-allow-expired/openssl.cnf`） | `default` + `legacy` プロバイダ、`rh-allow-sha1-signatures = yes`、`MinProtocol = TLSv1`、`CipherString = DEFAULT:@SECLEVEL=0` を有効化する `httpd` 向け OpenSSL 設定。 |
 | `openssl-1.1.1k-allow-expired-certificates.patch` | OpenSSL 1.1.1k（ソースビルド / SRPM 再ビルド） | `crypto/x509/x509_vfy.c` の `check_cert_time()` 冒頭で `return 1;` し、有効期限切れ・有効開始前の証明書をエラーにしないパッチ（`-p1`）。Oracle Linux 8 (`openssl-1.1.1k`)・AlmaLinux 9 (`compat-openssl11-1.1.1k`) で実証済。 |
-| `php52-openssl3.cnf` | OpenSSL 3.x（システム標準ライブラリ無改変） | PHP 5.2 起動時に `/etc/php52-openssl3.cnf` として読み込み、`default` + `legacy` プロバイダ（RC4 / RC2 / MD4）、RHEL/AlmaLinux/Amazon Linux 系向け `rh-allow-sha1-signatures = yes`、および独立セクション `[php52_compat]` による期限切れ証明書許可オプション（`allow_expired_certs = no` デフォルト）を提供する設定ファイル。 |
+| `php52-openssl3.cnf` | OpenSSL 3.x（任意ディストリで PHP 側 `[php52_compat]` 切替を使う場合） | PHP 5.2 起動時に `/etc/php52-openssl3.cnf` として読み込み、`default` + `legacy` プロバイダ（RC4 / RC2 / MD4）、`rh-allow-sha1-signatures = yes`、および独立セクション `[php52_compat]` による期限切れ証明書許可オプション（`allow_expired_certs = no` デフォルト）を提供する設定ファイル。 |
 
-## 期限切れ証明書許可オプション（`[php52_compat]`）
+## 期限切れ証明書許可オプション（`[php52_compat]` — 任意ディストリで PHP 側パッチを使う場合）
 
-OpenSSL 3.x 構成では、期限切れ証明書許可は **デフォルト無効（`no`）** であり、`/etc/php52-openssl3.cnf`（または `$OPENSSL_CONF` / 標準 `openssl.cnf`）の独立セクションで切り替えます。
+`php-5.2.17-openssl3-allow-expired-certificates.patch` を併用するカスタム構成では、PHP 側の期限切れ証明書許可は **デフォルト無効（`no`）** であり、`/etc/php52-openssl3.cnf`（または `$OPENSSL_CONF` / 標準 `openssl.cnf`）の独立セクションで切り替えます（`secpatched/` の AlmaLinux 10 / AL2023 / AL2027 標準ビルドでは PHP 側パッチを使わず、下記の `/opt/openssl-allow-expired/` 隔離方式に統一しています）。
 
 ```ini
 [php52_compat]
@@ -35,19 +37,22 @@ allow_expired_certs = yes   # yes/on/true/1 で有効（未指定・その他は
   2. `<VirtualHost *:443>` に `SSLProtocol all` と `SSLCipherSuite DEFAULT:@SECLEVEL=0` を指定する（既定の `PROFILE=SYSTEM` だと RSA 1024bit で `ee key too small` 起動失敗、および TLS 1.0/1.1 が拒否される）。
 - **Amazon Linux 2027（AWS-LC 版 `mod_ssl`）**:
   - `mod_ssl` が AWS-LC にリンクされているため、`SSLCipherSuite` に `@SECLEVEL=0` を書くと `INVALID_COMMAND` で起動失敗します。代わりに `SSLProtocol all` と `SSLCipherSuite DEFAULT`（または `ALL:!aNULL:!eNULL`）を指定してください。
-- ※もし Apache 側がクライアント証明書を検証する `SSLVerifyClient require` で期限切れ CA を許容したい場合は、`mod_ssl` 側で時刻検証が走るため上記設定だけでは拒否されます（サーバ証明書配信＋クライアント側非検証の用途では上記で動作します）。
+- ※Apache 側がクライアント証明書を検証する `SSLVerifyClient require` で期限切れ CA・クライアント証明書を許容したい場合は、AlmaLinux 10 向けに隔離配置する **`opt-openssl-allow-expired`**（`/opt/openssl-allow-expired/`＋`httpd.service` の `LD_LIBRARY_PATH` / `OPENSSL_CONF` 指定、詳細は [`secpatched/almalinux10/README.md`](../../secpatched/almalinux10/README.md)）を使用してください。
 
 ## バージョン別の適用方法
 
-### 1. OpenSSL 3.x 環境（AlmaLinux 10 / RHEL 10 / Ubuntu 22.04–26.04 等）
-OS 標準の `libssl.so.3` / `libcrypto.so.3` には **パッチを当てません**。代わりに以下の 2 点を適用します。
+### 1. OpenSSL 3.x 環境（AlmaLinux 10 / RHEL 10 / AL2023 / Ubuntu 等）
 
-1. PHP 側に `patches/php-5.2.17/openssl/php-5.2.17-openssl3.patch`（および必要に応じ `php-5.2.17-openssl3-allow-expired-certificates.patch`）を適用する。
-2. 本ディレクトリの `php52-openssl3.cnf` を `/etc/php52-openssl3.cnf` に配置する。
-   ```bash
-   install -m 0644 php52-openssl3.cnf /etc/php52-openssl3.cnf
-   ```
-   > **Debian / Ubuntu 系へ流用する際の補足**: `rh-allow-sha1-signatures = yes` は RHEL / AlmaLinux / Rocky 系の OpenSSL 3 独自ディレクティブです。Debian / Ubuntu の OpenSSL 3 では `CipherString = DEFAULT:@SECLEVEL=0` により SHA-1 と TLS 1.0 が許可されます（もし OpenSSL 起動時に未知ディレクティブでエラーになる環境があれば `rh-allow-sha1-signatures` の 1 行を削除してください）。
+- **AlmaLinux 10 / Amazon Linux 2023 / Amazon Linux 2027 推奨（`opt-openssl-allow-expired` 隔離方式 — Apache 2.4 `SSLVerifyClient require` にも対応）**:
+  - OS 標準の `/usr/lib64/libssl.so.3`・`libcrypto.so.3` には触れず、公式 `openssl` SRPM へ `openssl-3.5-allow-expired-certificates.patch` を当てて `/opt/openssl-allow-expired/` に隔離ビルドします（`ld.so.conf.d` 非登録）。
+  - `opt-openssl3-allow-expired.cnf` を `/opt/openssl-allow-expired/openssl.cnf` に配置し、`httpd.service` の systemd drop-in で `LD_LIBRARY_PATH` と `OPENSSL_CONF` を渡します（AL2027 は `/etc/httpd/conf.modules.d/00-ssl.conf` で公式同梱の `mod_ssl-ossl.so` を選択。詳細は各 `secpatched/*/README.md`）。
+- **他ディストリでの PHP 側切替方式（任意）**:
+  1. PHP 側に `patches/php-5.2.17/openssl/php-5.2.17-openssl3.patch`（および必要に応じ `php-5.2.17-openssl3-allow-expired-certificates.patch`）を適用する。
+  2. 本ディレクトリの `php52-openssl3.cnf` を `/etc/php52-openssl3.cnf` に配置する。
+     ```bash
+     install -m 0644 php52-openssl3.cnf /etc/php52-openssl3.cnf
+     ```
+     > **Debian / Ubuntu 系へ流用する際の補足**: `rh-allow-sha1-signatures = yes` は RHEL / AlmaLinux / Rocky 系の OpenSSL 3 独自ディレクティブです。Debian / Ubuntu の OpenSSL 3 では `CipherString = DEFAULT:@SECLEVEL=0` により SHA-1 と TLS 1.0 が許可されます（もし OpenSSL 起動時に未知ディレクティブでエラーになる環境があれば `rh-allow-sha1-signatures` の 1 行を削除してください）。
 
 ### 2. OpenSSL 1.1.1k 環境（Oracle Linux 8 / AlmaLinux 9 / Ubuntu 20.04 等）
 OpenSSL 1.1.1k をソース（または SRPM）からビルドする際に `openssl-1.1.1k-allow-expired-certificates.patch` を `-p1` で適用します。

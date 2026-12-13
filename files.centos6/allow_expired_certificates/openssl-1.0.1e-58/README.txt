@@ -36,3 +36,39 @@ rpmbuild --bb openssl.spec
 # OSの日付を変更する方法
 
 証明書の有効期限切れを確認するため、date.shを参考に日付を先に進めて問題がないことを確認。
+
+
+# 導入後の確認方法
+
+自前リビルドRPMかどうかの確認（`Vendor: (none)` / `Signature: (none)` を確認。`rpm -V` では自前RPMの差分は出ない）:
+
+```sh
+rpm -qi openssl | grep -E "^(Name|Version|Release|Build Date|Build Host|Signature)"
+```
+
+証明書の有効期限と、期限切れ証明書が `OK` になることの確認:
+
+```sh
+# 証明書の有効期限確認
+sudo openssl x509 -in /path/to/ca.crt -noout -dates
+sudo openssl x509 -in /path/to/server.crt -noout -dates
+
+# 期限切れ証明書を実際に検証（パッチ適用済みなら ": OK" が返る）
+sudo openssl verify -CAfile /path/to/ca.crt /path/to/server.crt
+```
+
+通常のOpenSSL（未パッチ）では以下のように `error 10` が出力される（古いOpenSSLの `openssl verify` はエラー行の末尾に `OK` が付くことがあるため、`error 10` の有無で判定する）:
+
+```text
+/path/to/server.crt: /C=JP/ST=Tokyo/O=Example Inc/OU=CA Section/CN=Example CA/emailAddress=ca-admin@example.com
+error 10 at 1 depth lookup:certificate has expired
+/C=JP/ST=Tokyo/O=Example Inc/CN=example.com/emailAddress=webmaster@example.com
+error 10 at 0 depth lookup:certificate has expired
+OK
+```
+
+パッチ済みRPMでは `error 10` が出ず、以下のように1行で `OK` と表示される:
+
+```text
+/path/to/server.crt: OK
+```

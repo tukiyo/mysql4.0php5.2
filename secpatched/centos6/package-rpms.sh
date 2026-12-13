@@ -110,41 +110,46 @@ rm -rf %{buildroot}
 /opt/re2c
 SPEC
 
-# 4. alt-php52 (PHP 5.2.17-SecPatched, CentOS 6 system OpenSSL 1.0.1e)
-build_spec alt-php52 <<'SPEC'
+# 4. local-php-5.2.17-2.sec202612 (PHP 5.2.17-SecPatched, CentOS 6 system OpenSSL 1.0.1e)
+#    Surgical drop-in replacement for legacy local-php-5.2.17-1:
+#    - Excludes /usr/local/php/bin/{pear,peardev,pecl,php_beautifier,gen_php_doc.sh} (owned by local-pear)
+#    - Excludes /etc/php.ini, /etc/php.d/*, /etc/httpd/conf.d/* (managed externally / by Puppet)
+#    - Bumps Release to 2.sec202612.el6 so plain `rpm -Uvh` upgrades cleanly from 5.2.17-1
+build_spec local-php <<'SPEC'
 %global debug_package %{nil}
 %define __os_install_post %{nil}
-Name:           alt-php52
+Name:           local-php
 Version:        5.2.17
-Release:        SecPatched.local%{?dist}
-Summary:        PHP 5.2.17-SecPatched (5.2.17+sec202612) with CVE backports for CentOS 6
+Release:        2.sec202612%{?dist}
+Summary:        PHP 5.2.17-SecPatched (5.2.17+sec202612) with CVE 01..12 backports for CentOS 6
 License:        PHP
 BuildRoot:      %{_tmppath}/%{name}-%{version}-%{release}-root
-Provides:       alt-php = 5.2.17
-Provides:       local-php = 5.2.17
-Obsoletes:      local-php < 5.2.17-999
-Requires:       opt-mysql4, httpd, libmcrypt, mhash, openssl, libxml2, libpng, libjpeg-turbo, freetype
 AutoReqProv:    no
 
 %description
 PHP 5.2.17-SecPatched (5.2.17+sec202612) for CentOS 6 (x86_64) built against
-system OpenSSL 1.0.1e and Apache 2.2.15 with 12 CVE security backport patches
-(01..12) and configurable [php52_compat] allow_expired_certs (default: no).
+stock system OpenSSL 1.0.1e and Apache 2.2.15 with 12 CVE security backport
+patches (01..12), matching the legacy CentOS 6 layout.
+Excludes all /etc/* files so existing host configuration is never touched on
+`rpm -Uvh`.
 
 %install
 rm -rf %{buildroot}
 mkdir -p %{buildroot}/usr/local %{buildroot}/usr/lib64/httpd/modules \
-         %{buildroot}/etc/httpd/conf.d \
-         %{buildroot}/etc/php.d %{buildroot}/usr/share/doc/alt-php52/patches
+         %{buildroot}/usr/share/doc/local-php/patches
 cp -a /usr/local/php %{buildroot}/usr/local/
+# Remove PEAR CLI wrappers owned by local-pear-1.0-1 and standalone xdebug52.so
+rm -f %{buildroot}/usr/local/php/bin/pear \
+      %{buildroot}/usr/local/php/bin/peardev \
+      %{buildroot}/usr/local/php/bin/pecl \
+      %{buildroot}/usr/local/php/bin/php_beautifier \
+      %{buildroot}/usr/local/php/bin/gen_php_doc.sh \
+      %{buildroot}/usr/local/php/lib/php/extensions/xdebug52.so
 cp -a /usr/lib64/httpd/modules/libphp5.so %{buildroot}/usr/lib64/httpd/modules/
-cp -a /etc/php.ini %{buildroot}/etc/php.ini
-cp -a /etc/php.d/. %{buildroot}/etc/php.d/
-cp -a /etc/php52-openssl.cnf %{buildroot}/etc/php52-openssl.cnf
-cp -a /etc/httpd/conf.d/php.conf %{buildroot}/etc/httpd/conf.d/php.conf
-cp -a /usr/local/src/CHANGELOG.md %{buildroot}/usr/share/doc/alt-php52/CHANGELOG.md
-cp -a /usr/local/src/php-5.2.17-openssl10-allow-expired-certificates.patch %{buildroot}/usr/share/doc/alt-php52/patches/
-cp -a /usr/local/src/php-sec-patches/. %{buildroot}/usr/share/doc/alt-php52/patches/
+# Match legacy checkinstall build: strip CLI binary only (keep libphp5.so and extensions/*.so unstripped)
+strip %{buildroot}/usr/local/php/bin/php
+cp -a /usr/local/src/CHANGELOG.md %{buildroot}/usr/share/doc/local-php/CHANGELOG.md
+cp -a /usr/local/src/php-sec-patches/. %{buildroot}/usr/share/doc/local-php/patches/
 
 %post
 install -o apache -g apache -m 0770 -d /var/lib/php/session
@@ -156,41 +161,64 @@ rm -rf %{buildroot}
 %defattr(-,root,root,-)
 /usr/local/php
 /usr/lib64/httpd/modules/libphp5.so
-%config(noreplace) /etc/httpd/conf.d/php.conf
-%config(noreplace) /etc/php.ini
-%config(noreplace) /etc/php52-openssl.cnf
-/etc/php.d
-/usr/share/doc/alt-php52
+/usr/share/doc/local-php
+
+%changelog
+* Sun Dec 13 2026 SecPatched Maintainer <root@localhost> - 5.2.17-2.sec202612
+- PHP 5.2.17-SecPatched (5.2.17+sec202612) for CentOS 6 x86_64
+- Backport 12 security patches (CVE-2011-4885, CVE-2006-7243, CVE-2015-4024,
+  CVE-2011-1938, CVE-2013-6420, CVE-2014-3597, CVE-2011-1148,
+  CVE-2026-109618/109619, CVE-2016-7478/9137, CVE-2018-7584,
+  CVE-2019-9638/9639/2018-14883, CVE-2019-6977)
+- Build against stock system OpenSSL 1.0.1e (no custom PHP expired-cert patch,
+  matching legacy CentOS 6)
+- Exclude all /etc/* files and PEAR CLI wrappers for clean drop-in rpm -Uvh
+  upgrade over legacy local-php-5.2.17-1
+- Strip /usr/local/php/bin/php only (matching legacy checkinstall build)
 SPEC
 
 # 5. local-pear
 build_spec local-pear <<'SPEC'
 %global debug_package %{nil}
 %define __os_install_post %{nil}
+%define _binaries_in_noarch_packages_terminate_build 0
 Name:           local-pear
 Version:        1.0
 Release:        1%{?dist}
-Summary:        PEAR packages (DB, Var_Dump, Log, PHP_Beautifier) for alt-php52
+Summary:        PEAR packages (DB, Var_Dump, Log, PHP_Beautifier) for local-php 5.2.17
 License:        PHP
 BuildArch:      noarch
 BuildRoot:      %{_tmppath}/%{name}-%{version}-%{release}-root
-Requires:       alt-php52
+Requires:       local-php = 5.2.17
 AutoReqProv:    no
 
 %description
-Offline-installed PEAR libraries under /usr/local/pear for alt-php52.
+Offline-installed PEAR libraries under /usr/local/pear and PEAR CLI scripts
+for local-php 5.2.17-SecPatched.
 
 %install
 rm -rf %{buildroot}
-mkdir -p %{buildroot}/usr/local
+mkdir -p %{buildroot}/usr/local %{buildroot}/usr/local/php/bin
 cp -a /usr/local/pear %{buildroot}/usr/local/
+for f in pear peardev pecl php_beautifier gen_php_doc.sh; do
+  if [ -e "/usr/local/php/bin/$f" ]; then
+    cp -a "/usr/local/php/bin/$f" %{buildroot}/usr/local/php/bin/
+  fi
+done
+{
+  echo "/usr/local/pear"
+  for f in pear peardev pecl php_beautifier gen_php_doc.sh; do
+    if [ -e "%{buildroot}/usr/local/php/bin/$f" ]; then
+      echo "/usr/local/php/bin/$f"
+    fi
+  done
+} > /tmp/local-pear.files
 
 %clean
 rm -rf %{buildroot}
 
-%files
+%files -f /tmp/local-pear.files
 %defattr(-,root,root,-)
-/usr/local/pear
 SPEC
 
 # 6. mysql-ruby (native CentOS 6 Ruby 1.8.7)

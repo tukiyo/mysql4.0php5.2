@@ -6,10 +6,59 @@ RPMBUILD=/root/rpmbuild
 OUT=/build
 mkdir -p "$RPMBUILD"/{BUILD,RPMS,SOURCES,SPECS,SRPMS} "$OUT"
 
+OSSL_VER="$(cat /opt/openssl-allow-expired/.version)"
+
 build_spec() {
   local spec="$1"
   rpmbuild -bb --define "_topdir $RPMBUILD" "$spec"
 }
+
+# 0. opt-openssl-allow-expired (isolated OpenSSL 3.x under /opt/openssl-allow-expired)
+cat <<EOF > "$RPMBUILD/SPECS/opt-openssl-allow-expired.spec"
+%define debug_package %{nil}
+%define _build_id_links none
+%define __os_install_post %{nil}
+Name: opt-openssl-allow-expired
+Version: ${OSSL_VER}
+Release: 1.el10
+Summary: Isolated OpenSSL 3.x allowing expired certificates under /opt/openssl-allow-expired
+License: Apache-2.0
+AutoReqProv: no
+Requires: glibc, zlib-ng-compat
+
+%description
+AlmaLinux 10 OpenSSL ${OSSL_VER} rebuilt with expired-certificate acceptance
+(crypto/x509/x509_vfy.c) and installed isolated under /opt/openssl-allow-expired.
+Does NOT register in /etc/ld.so.conf.d/ and never replaces OS openssl-libs.
+Activate selectively for Apache httpd via a systemd drop-in setting
+LD_LIBRARY_PATH=/opt/openssl-allow-expired/lib64 and
+OPENSSL_CONF=/opt/openssl-allow-expired/openssl.cnf.
+
+%install
+mkdir -p %{buildroot}/opt %{buildroot}/usr/share/doc/opt-openssl-allow-expired
+cp -a /opt/openssl-allow-expired %{buildroot}/opt/
+rm -f %{buildroot}/opt/openssl-allow-expired/.version
+cp -a /usr/local/src/openssl-3.5-allow-expired-certificates.patch %{buildroot}/usr/share/doc/opt-openssl-allow-expired/
+cat <<'DROPIN' > %{buildroot}/usr/share/doc/opt-openssl-allow-expired/httpd-openssl-allow-expired.conf.example
+# Copy to /etc/systemd/system/httpd.service.d/10-openssl-allow-expired.conf
+# then run: systemctl daemon-reload && systemctl restart httpd
+[Service]
+Environment="LD_LIBRARY_PATH=/opt/openssl-allow-expired/lib64"
+Environment="OPENSSL_CONF=/opt/openssl-allow-expired/openssl.cnf"
+DROPIN
+
+%files
+/opt/openssl-allow-expired
+/usr/share/doc/opt-openssl-allow-expired
+
+%changelog
+* Sun Dec 13 2026 SecPatched Maintainer <root@localhost> - ${OSSL_VER}-1.el10
+- Initial isolated build of AlmaLinux 10 OpenSSL ${OSSL_VER} under /opt/openssl-allow-expired
+- Patch crypto/x509/x509_vfy.c (ossl_x509_check_cert_time) to allow expired certificates
+- Bundle /opt/openssl-allow-expired/openssl.cnf (legacy + rh-allow-sha1-signatures + TLSv1 + SECLEVEL=0)
+- Provide httpd systemd drop-in example under /usr/share/doc/opt-openssl-allow-expired/
+EOF
+build_spec "$RPMBUILD/SPECS/opt-openssl-allow-expired.spec"
 
 # 1. opt-libmcrypt-2.5.8 (dropped from EL10 / EPEL 10)
 cat <<'EOF' > "$RPMBUILD/SPECS/opt-libmcrypt.spec"
@@ -123,7 +172,7 @@ cp -a /opt/flex %{buildroot}/opt/
 EOF
 build_spec "$RPMBUILD/SPECS/local-flex.spec"
 
-# 5. local-re2c-0.16
+# 4. local-re2c-0.16
 cat <<'EOF' > "$RPMBUILD/SPECS/local-re2c.spec"
 %define debug_package %{nil}
 %define _build_id_links none
@@ -147,44 +196,53 @@ cp -a /opt/re2c %{buildroot}/opt/
 EOF
 build_spec "$RPMBUILD/SPECS/local-re2c.spec"
 
-# 5. alt-php52-5.2.17 (PHP 5.2.17-SecPatched linked purely to AlmaLinux 10 system OpenSSL 3.x + allow-expired + SHA-1 + TLS 1.0 + CVE fixes)
-cat <<'EOF' > "$RPMBUILD/SPECS/alt-php52.spec"
+# 5. local-php-5.2.17-2.sec202612.el10 (CentOS 6 local-php layout: zero /etc/* files, PEAR split, bin/php stripped only)
+cat <<'EOF' > "$RPMBUILD/SPECS/local-php.spec"
 %define debug_package %{nil}
 %define _build_id_links none
-Name: alt-php52
+%define __os_install_post %{nil}
+Name: local-php
 Version: 5.2.17
-Release: SecPatched.local.ossl3.el10
-Summary: PHP 5.2.17-SecPatched (Security Patched) CLI, Apache 2.4 module, extensions and Xdebug 2.2.7
+Release: 2.sec202612.el10
+Summary: PHP 5.2.17-SecPatched (5.2.17+sec202612) with CVE 01..12 backports for AlmaLinux 10
 License: PHP
 AutoReqProv: no
-Provides: alt-php = 5.2.17, local-php = 5.2.17
-Obsoletes: local-php < 5.2.17-999
 Requires: openssl-libs >= 1:3.0, opt-mysql4, opt-libmcrypt, httpd, libxml2, mhash, libpng, libjpeg-turbo, freetype, libxcrypt, zlib-ng-compat
 
 %description
-PHP 5.2.17-SecPatched (Security Patched) linked to AlmaLinux 10 system OpenSSL 3.x (libssl.so.3 / libcrypto.so.3),
-with SHA-1 signature support, TLS 1.0 fixed (tls://) + TLS 1.0-1.3 (ssl://),
-legacy provider (RC4/RC2/MD4), expired certificate verification bypass,
-and security backports (CVE-2011-4885, CVE-2006-7243, CVE-2015-4024,
-CVE-2011-1938, CVE-2013-6420, CVE-2014-3597, CVE-2011-1148,
-CVE-2026-109618, CVE-2026-109619, CVE-2016-7478, CVE-2016-9137,
-CVE-2018-7584, CVE-2019-9638, CVE-2019-9639, CVE-2018-14883, CVE-2019-6977).
+PHP 5.2.17-SecPatched (5.2.17+sec202612) for AlmaLinux 10 (x86_64) built against
+system OpenSSL 3.x ABI (libssl.so.3 / libcrypto.so.3) and Apache 2.4 with 12 CVE
+security backport patches (01..12), matching the CentOS 5/6 local-php layout.
+Excludes all /etc/* files so existing host configuration is never touched on
+rpm -Uvh (sample configs are bundled under /usr/share/doc/local-php/etc-samples/).
+Expired-certificate support is handled at the OpenSSL layer via the optional
+opt-openssl-allow-expired package.
 
 %install
 mkdir -p %{buildroot}/usr/local %{buildroot}/usr/lib64/httpd/modules \
-         %{buildroot}/etc/httpd/conf.d %{buildroot}/etc/httpd/conf.modules.d \
-         %{buildroot}/etc/php.d %{buildroot}/usr/share/doc/alt-php52/patches
+         %{buildroot}/usr/share/doc/local-php/patches \
+         %{buildroot}/usr/share/doc/local-php/etc-samples/php.d \
+         %{buildroot}/usr/share/doc/local-php/etc-samples/httpd/conf.d \
+         %{buildroot}/usr/share/doc/local-php/etc-samples/httpd/conf.modules.d
 cp -a /usr/local/php %{buildroot}/usr/local/
+# Remove PEAR CLI wrappers (owned by local-pear) and standalone xdebug52.so
+rm -f %{buildroot}/usr/local/php/bin/pear \
+      %{buildroot}/usr/local/php/bin/peardev \
+      %{buildroot}/usr/local/php/bin/pecl \
+      %{buildroot}/usr/local/php/bin/php_beautifier \
+      %{buildroot}/usr/local/php/bin/gen_php_doc.sh \
+      %{buildroot}/usr/local/php/lib/php/extensions/xdebug52.so
 cp -a /usr/lib64/httpd/modules/libphp5.so %{buildroot}/usr/lib64/httpd/modules/
-cp -a /etc/php.ini %{buildroot}/etc/php.ini
-cp -a /etc/php.d/. %{buildroot}/etc/php.d/
-cp -a /etc/php52-openssl3.cnf %{buildroot}/etc/php52-openssl3.cnf
-cp -a /usr/local/src/CHANGELOG.md %{buildroot}/usr/share/doc/alt-php52/CHANGELOG.md
-cp -a /usr/local/src/php-5.2.17-openssl3.patch %{buildroot}/usr/share/doc/alt-php52/patches/
-cp -a /usr/local/src/php-5.2.17-openssl3-allow-expired-certificates.patch %{buildroot}/usr/share/doc/alt-php52/patches/
-cp -a /usr/local/src/php-sec-patches/. %{buildroot}/usr/share/doc/alt-php52/patches/
-echo "LoadModule php5_module modules/libphp5.so" > %{buildroot}/etc/httpd/conf.modules.d/10-php52.conf
-cp -a /etc/httpd/conf.d/php.conf %{buildroot}/etc/httpd/conf.d/php.conf
+# Match legacy checkinstall/CentOS 5/6 local-php build: strip CLI binary only
+strip %{buildroot}/usr/local/php/bin/php
+cp -a /usr/local/src/CHANGELOG.md %{buildroot}/usr/share/doc/local-php/CHANGELOG.md
+cp -a /usr/local/src/php-5.2.17-openssl3.patch %{buildroot}/usr/share/doc/local-php/patches/
+cp -a /usr/local/src/php-sec-patches/. %{buildroot}/usr/share/doc/local-php/patches/
+# Sample configs under doc (never clobbers /etc/*)
+cp -a /etc/php.ini %{buildroot}/usr/share/doc/local-php/etc-samples/php.ini
+cp -a /etc/php.d/. %{buildroot}/usr/share/doc/local-php/etc-samples/php.d/
+cp -a /etc/httpd/conf.d/php.conf %{buildroot}/usr/share/doc/local-php/etc-samples/httpd/conf.d/php.conf
+cp -a /etc/httpd/conf.modules.d/10-php52.conf %{buildroot}/usr/share/doc/local-php/etc-samples/httpd/conf.modules.d/10-php52.conf
 
 %post
 install -o apache -g apache -m 0770 -d /var/lib/php/session
@@ -192,64 +250,59 @@ install -o apache -g apache -m 0770 -d /var/lib/php/session
 %files
 /usr/local/php
 /usr/lib64/httpd/modules/libphp5.so
-/etc/httpd/conf.modules.d/10-php52.conf
-/etc/httpd/conf.d/php.conf
-%config(noreplace) /etc/php.ini
-%config(noreplace) /etc/php52-openssl3.cnf
-/etc/php.d
-/usr/share/doc/alt-php52
+/usr/share/doc/local-php
 
 %changelog
-* Sat Dec 12 2026 Local Maintainer <root@localhost> - 5.2.17-SecPatched.local.ossl3.el10
-- Rename package from local-php to alt-php52 (Provides/Obsoletes local-php)
-- Identify runtime and package as PHP 5.2.17-SecPatched (Security Patched, no date stamp) via 99-php-5.2.17-secpatched-version.patch
-- Backport CVE-2026-109618 / CVE-2026-109619: harden OOM zend_bailout() and php_request_shutdown() against UAF, recursive OOM, and persistent worker state pollution
-- Backport CVE-2016-7478 / CVE-2016-9137: fix unserialize() var_hash UAF, is_ref corruption, overwritten-slot re-reference, and __wakeup() ordering
-- Backport CVE-2018-7584: prevent stack/heap buffer underflow in HTTP stream status and header line parsing
-- Backport CVE-2019-9638 / CVE-2019-9639 / CVE-2018-14883: add integer-overflow and OOB-read bounds checks across ext/exif JPEG/TIFF/MakerNote parsing; enable exif extension
-- Backport CVE-2019-6977: bounds-check palette pixel indices in gdImageColorMatch() (ext/gd/libgd/gd_topal.c)
-- Backport CVE-2011-4885: add max_input_vars INI directive (default 1000) for GET/POST/COOKIE/multipart
-- Backport CVE-2006-7243: reject NUL bytes in filesystem and include/require paths
-- Backport CVE-2015-4024: prevent O(N^2) multipart header line-folding DoS in rfc1867.c
-- Backport CVE-2011-1938: bounds-check AF_UNIX sun_path in socket_connect() and socket_bind()
-- Backport CVE-2013-6420: strict ASN.1 timestamp validation in openssl_x509_parse()
-- Backport CVE-2014-3597: packet end-pointer and TXT length checks in dns_get_record()
-- Backport CVE-2011-1148: unconditional zval separation in substr_replace() to prevent UAF
-- Bundle standalone patches and CHANGELOG.md under /usr/share/doc/alt-php52/
-- Drop unused opt-httpd (Apache 2.2.34) package from AlmaLinux 10 stack
-
-* Fri Dec 11 2026 Local Maintainer <root@localhost> - 5.2.17-1.ossl3.allowexpired.el10
-- Initial AlmaLinux 10 (x86_64_v2) build linked against system OpenSSL 3.5.x
-- Add OpenSSL 3.x compatibility, legacy provider, SHA-1, TLS 1.0 fixed (tls://), and allow-expired patches
+* Sun Dec 13 2026 SecPatched Maintainer <root@localhost> - 5.2.17-2.sec202612.el10
+- Convert package format from alt-php52 to CentOS 5/6 local-php layout
+- Remove PHP-side expired-certificate patch (delegated to opt-openssl-allow-expired)
+- Exclude all /etc/* files and PEAR CLI wrappers for safe rpm -Uvh (bundle samples in /usr/share/doc/local-php/etc-samples/)
+- Strip /usr/local/php/bin/php only (keep libphp5.so and extensions/*.so unstripped)
+- Retain OpenSSL 3.x API compatibility (php-5.2.17-openssl3.patch) and 12 CVE security backports (01..12)
 EOF
-build_spec "$RPMBUILD/SPECS/alt-php52.spec"
+build_spec "$RPMBUILD/SPECS/local-php.spec"
 
-# 7. local-pear-1.0
+# 6. local-pear-1.0
 cat <<'EOF' > "$RPMBUILD/SPECS/local-pear.spec"
 %define debug_package %{nil}
 %define _build_id_links none
+%define __os_install_post %{nil}
+%define _binaries_in_noarch_packages_terminate_build 0
 Name: local-pear
 Version: 1.0
 Release: 1.el10
-Summary: PEAR packages (DB-1.7.14, Var_Dump, Log, PHP_Beautifier)
+Summary: PEAR packages (DB-1.7.14, Var_Dump, Log, PHP_Beautifier) for local-php 5.2.17
 License: PHP
 BuildArch: noarch
 AutoReqProv: no
-Requires: alt-php52
+Requires: local-php = 5.2.17
 
 %description
-PEAR libraries installed under /usr/local/pear.
+Offline-installed PEAR libraries under /usr/local/pear and PEAR CLI scripts
+for local-php 5.2.17-SecPatched.
 
 %install
-mkdir -p %{buildroot}/usr/local
+mkdir -p %{buildroot}/usr/local %{buildroot}/usr/local/php/bin
 cp -a /usr/local/pear %{buildroot}/usr/local/
+for f in pear peardev pecl php_beautifier gen_php_doc.sh; do
+  if [ -e "/usr/local/php/bin/$f" ]; then
+    cp -a "/usr/local/php/bin/$f" %{buildroot}/usr/local/php/bin/
+  fi
+done
+{
+  echo "/usr/local/pear"
+  for f in pear peardev pecl php_beautifier gen_php_doc.sh; do
+    if [ -e "%{buildroot}/usr/local/php/bin/$f" ]; then
+      echo "/usr/local/php/bin/$f"
+    fi
+  done
+} > /tmp/local-pear.files
 
-%files
-/usr/local/pear
+%files -f /tmp/local-pear.files
 EOF
 build_spec "$RPMBUILD/SPECS/local-pear.spec"
 
-# 8. opt-ruby18-1.8.7 (built without ext/openssl)
+# 7. opt-ruby18-1.8.7 (built without ext/openssl)
 cat <<'EOF' > "$RPMBUILD/SPECS/opt-ruby18.spec"
 %define debug_package %{nil}
 %define _build_id_links none
@@ -273,7 +326,7 @@ cp -a /opt/ruby18-base %{buildroot}/opt/ruby18
 EOF
 build_spec "$RPMBUILD/SPECS/opt-ruby18.spec"
 
-# 9. mysql-ruby-2.8.2
+# 8. mysql-ruby-2.8.2
 cat <<'EOF' > "$RPMBUILD/SPECS/mysql-ruby.spec"
 %define debug_package %{nil}
 %define _build_id_links none
@@ -297,7 +350,7 @@ cp -a /opt/pkg-mysql-ruby/. %{buildroot}/
 EOF
 build_spec "$RPMBUILD/SPECS/mysql-ruby.spec"
 
-# 10. ruby-dbi-0.1.1
+# 9. ruby-dbi-0.1.1
 cat <<'EOF' > "$RPMBUILD/SPECS/ruby-dbi.spec"
 %define debug_package %{nil}
 %define _build_id_links none
