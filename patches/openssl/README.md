@@ -6,9 +6,11 @@ OpenSSL のバージョンによって、期限切れ証明書許可およびレ
 
 | ファイル | 対象 OpenSSL | 役割 |
 | :--- | :--- | :--- |
-| `openssl-3.5-allow-expired-certificates.patch` | OpenSSL 3.5.x（AlmaLinux 10 / AL2023 / AL2027 隔離ビルド `/opt/openssl-allow-expired/`） | `crypto/x509/x509_vfy.c` の `ossl_x509_check_cert_time()` で `X509_V_ERR_CERT_HAS_EXPIRED` をスキップするパッチ（`-p1`）。OS 標準の `openssl-libs` を汚さずに `httpd.service` の `LD_LIBRARY_PATH` で適用する方式（`opt-openssl-allow-expired` RPM）。 |
-| `opt-openssl3-allow-expired.cnf` | OpenSSL 3.5.x（`/opt/openssl-allow-expired/openssl.cnf`） | `default` + `legacy` プロバイダ、`rh-allow-sha1-signatures = yes`、`MinProtocol = TLSv1`、`CipherString = DEFAULT:@SECLEVEL=0` を有効化する `httpd` 向け OpenSSL 設定。 |
-| `openssl-1.1.1k-allow-expired-certificates.patch` | OpenSSL 1.1.1k（ソースビルド / SRPM 再ビルド） | `crypto/x509/x509_vfy.c` の `check_cert_time()` 冒頭で `return 1;` し、有効期限切れ・有効開始前の証明書をエラーにしないパッチ（`-p1`）。Oracle Linux 8 (`openssl-1.1.1k`)・AlmaLinux 9 (`compat-openssl11-1.1.1k`) で実証済。 |
+| `openssl-3.5-allow-expired-certificates.patch` | OpenSSL 3.5.x（AlmaLinux 9 / 10・AL2023 / AL2027・Alpine Linux 隔離ビルド `/opt/openssl-allow-expired/`） | `crypto/x509/x509_vfy.c` の `ossl_x509_check_cert_time()` で `X509_V_ERR_CERT_HAS_EXPIRED` をスキップするパッチ（`-p1`）。OS 標準の `openssl-libs` / `libssl3` を汚さずに `httpd` の `LD_LIBRARY_PATH` で適用する方式（`opt-openssl-allow-expired`）。 |
+| `opt-openssl3-allow-expired.cnf` | OpenSSL 3.5.x（RHEL / AlmaLinux / AL 系 `/opt/openssl-allow-expired/openssl.cnf`） | `default` + `legacy` プロバイダ、`rh-allow-sha1-signatures = yes`、`MinProtocol = TLSv1`、`CipherString = DEFAULT:@SECLEVEL=0` を有効化する `httpd` 向け OpenSSL 3.x 設定。 |
+| `opt-openssl3-generic-allow-expired.cnf` | OpenSSL 3.5.x（アップストリーム OpenSSL / Alpine Linux `/opt/openssl-allow-expired/openssl.cnf`） | `rh-allow-sha1-signatures` を含まないアップストリーム OpenSSL 3.x 用設定（`default` + `legacy` プロバイダ、`MinProtocol = TLSv1`、`CipherString = DEFAULT:@SECLEVEL=0`）。 |
+| `openssl-1.1.1k-allow-expired-certificates.patch` | OpenSSL 1.1.1k（AlmaLinux 8 隔離ビルド `/opt/openssl-allow-expired/` 等） | `crypto/x509/x509_vfy.c` の `check_cert_time()` 冒頭で `return 1;` し、有効期限切れ・有効開始前の証明書をエラーにしないパッチ（`-p1`）。AlmaLinux 8 (`opt-openssl-allow-expired`)・Oracle Linux 8・AlmaLinux 9 (`compat-openssl11`) で実証済。 |
+| `opt-openssl111-allow-expired.cnf` | OpenSSL 1.1.1k（AlmaLinux 8 `/opt/openssl-allow-expired/openssl.cnf`） | `MinProtocol = TLSv1`、`CipherString = DEFAULT:@SECLEVEL=0` を有効化する `httpd` 向け OpenSSL 1.1.1k 設定。 |
 | `php52-openssl3.cnf` | OpenSSL 3.x（任意ディストリで PHP 側 `[php52_compat]` 切替を使う場合） | PHP 5.2 起動時に `/etc/php52-openssl3.cnf` として読み込み、`default` + `legacy` プロバイダ（RC4 / RC2 / MD4）、`rh-allow-sha1-signatures = yes`、および独立セクション `[php52_compat]` による期限切れ証明書許可オプション（`allow_expired_certs = no` デフォルト）を提供する設定ファイル。 |
 
 ## 期限切れ証明書許可オプション（`[php52_compat]` — 任意ディストリで PHP 側パッチを使う場合）
@@ -43,7 +45,7 @@ allow_expired_certs = yes   # yes/on/true/1 で有効（未指定・その他は
 
 ### 1. OpenSSL 3.x 環境（AlmaLinux 10 / RHEL 10 / AL2023 / Ubuntu 等）
 
-- **AlmaLinux 10 / Amazon Linux 2023 / Amazon Linux 2027 推奨（`opt-openssl-allow-expired` 隔離方式 — Apache 2.4 `SSLVerifyClient require` にも対応）**:
+- **AlmaLinux 9 / 10・Amazon Linux 2023 / Amazon Linux 2027・Alpine Linux 推奨（`opt-openssl-allow-expired` 隔離方式 — Apache 2.4 `SSLVerifyClient require` にも対応）**:
   - OS 標準の `/usr/lib64/libssl.so.3`・`libcrypto.so.3` には触れず、公式 `openssl` SRPM へ `openssl-3.5-allow-expired-certificates.patch` を当てて `/opt/openssl-allow-expired/` に隔離ビルドします（`ld.so.conf.d` 非登録）。
   - `opt-openssl3-allow-expired.cnf` を `/opt/openssl-allow-expired/openssl.cnf` に配置し、`httpd.service` の systemd drop-in で `LD_LIBRARY_PATH` と `OPENSSL_CONF` を渡します（AL2027 は `/etc/httpd/conf.modules.d/00-ssl.conf` で公式同梱の `mod_ssl-ossl.so` を選択。詳細は各 `secpatched/*/README.md`）。
 - **他ディストリでの PHP 側切替方式（任意）**:
@@ -54,8 +56,9 @@ allow_expired_certs = yes   # yes/on/true/1 で有効（未指定・その他は
      ```
      > **Debian / Ubuntu 系へ流用する際の補足**: `rh-allow-sha1-signatures = yes` は RHEL / AlmaLinux / Rocky 系の OpenSSL 3 独自ディレクティブです。Debian / Ubuntu の OpenSSL 3 では `CipherString = DEFAULT:@SECLEVEL=0` により SHA-1 と TLS 1.0 が許可されます（もし OpenSSL 起動時に未知ディレクティブでエラーになる環境があれば `rh-allow-sha1-signatures` の 1 行を削除してください）。
 
-### 2. OpenSSL 1.1.1k 環境（Oracle Linux 8 / AlmaLinux 9 / Ubuntu 20.04 等）
-OpenSSL 1.1.1k をソース（または SRPM）からビルドする際に `openssl-1.1.1k-allow-expired-certificates.patch` を `-p1` で適用します。
+### 2. OpenSSL 1.1.1k 環境（AlmaLinux 8 / Oracle Linux 8 / Ubuntu 20.04 等）
+- **AlmaLinux 8 推奨（`opt-openssl-allow-expired` 隔離方式）**: OS 標準の `/usr/lib64/libssl.so.1.1`・`libcrypto.so.1.1` には触れず、公式 `openssl` SRPM へ `openssl-1.1.1k-allow-expired-certificates.patch` を当てて `/opt/openssl-allow-expired/` に隔離ビルドし、`opt-openssl111-allow-expired.cnf` を配置して `httpd.service` の systemd drop-in で適用します（詳細は [`secpatched/almalinux8/README.md`](../../secpatched/almalinux8/README.md)）。
+- **SRPM 直接再ビルド方式**: OpenSSL 1.1.1k をソース（または SRPM）からビルドする際に `openssl-1.1.1k-allow-expired-certificates.patch` を `-p1` で適用します。
 
 ```bash
 cd openssl-1.1.1k

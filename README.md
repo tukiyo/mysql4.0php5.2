@@ -19,13 +19,16 @@ MySQL 4.0（旧 16 バイトパスワード認証 `scramble_323`・`ujis`/`sjis`
 | :--- | :--- |
 | [`php84-almalinux10/`](php84-almalinux10/) | **PHP 8.4 移行ルート**: AlmaLinux 10 標準 AppStream `php8.4-*` 用 `mysql40.so` C 拡張・PHP 5.2 互換ポリフィル・`PEAR::DB`・移行スキャナ・`rebuild_mysql40.sh`・RPM spec |
 | [`rpm.almalinux10-php84-appstream.x86_64/`](rpm.almalinux10-php84-appstream.x86_64/) | 上記 `php84-almalinux10` のビルド済み成果物（`mysql40.so`、`php8.4-mysql40-1.0.1-1.el10.x86_64.rpm`、`php8.4-php52-compat-1.0.1-1.el10.noarch.rpm`） |
-| [`secpatched/`](secpatched/) | **PHP 5.2.17 延命ルート（SecPatched 版）**: 全ディストリビューション共通の **`local-php` 形式**（`PHP 5.2.17-SecPatched (5.2.17+sec202612)`）+ `opt-mysql4` (`4.0.30-Y2106-local`) + 期限切れ証明書許可 OpenSSL 構成（`almalinux10/`・`al2023/`・`al2027/`・`centos6/`・`centos5.i386/`） |
+| [`secpatched/`](secpatched/) | **PHP 5.2.17 延命ルート（SecPatched 版）**: 全ディストリビューション共通の **`local-php` 形式**（`PHP 5.2.17-SecPatched (5.2.17+sec202612)`）+ `opt-mysql4` (`4.0.30-Y2106-local`) + 期限切れ証明書許可 OpenSSL 構成（`almalinux10/`・`almalinux9/`・`almalinux8/`・`al2023/`・`al2027/`・`alpine/`・`centos6/`・`centos5.i386/`） |
 | [`patches/`](patches/) | 他ディストリビューションへ流用可能な共通パッチ群（`php-5.2.17/`・`mysql-4.0.30/`・`openssl/`・[`CHANGELOG.md`](patches/CHANGELOG.md)） |
 | `Dockerfile/`, `files.centos5/`, `files.centos6/`, `files.centos7/` | 従来版の CentOS 6 / 7 向け Dockerfile、および CentOS 5 / 6 用期限切れ証明書許可 `openssl` RPM ビルド定義 |
 | `files/`, `etc/` | 各構成で共有するソースアーカイブ・設定テンプレート |
 | [`docs/almalinux10-migration-guide.md`](docs/almalinux10-migration-guide.md) | **段階移行ガイド（AlmaLinux 10）**: CentOS 5/6 → AlmaLinux 10 (PHP 5.2) → AlmaLinux 10 (PHP 8.4) の構成図・切替・切り戻し手順 |
+| [`docs/almalinux9-migration-guide.md`](docs/almalinux9-migration-guide.md) | **段階移行ガイド（AlmaLinux 9）**: CentOS 5/6 → AlmaLinux 9 (PHP 5.2) → AppStream PHP 8.4 移行手順 |
+| [`docs/almalinux8-migration-guide.md`](docs/almalinux8-migration-guide.md) | **段階移行ガイド（AlmaLinux 8）**: CentOS 5/6 → AlmaLinux 8 (PHP 5.2 + 隔離 OpenSSL 1.1.1k) 移行手順 |
 | [`docs/al2023-migration-guide.md`](docs/al2023-migration-guide.md) | **段階移行ガイド（Amazon Linux 2023）**: AWS EC2 上での PHP 5.2 移行 → OS 標準 PHP 8.4 移行手順 |
 | [`docs/al2027-migration-guide.md`](docs/al2027-migration-guide.md) | **先行検証・移行ガイド（Amazon Linux 2027）**: Graviton (`arm64`)・公式 `mod_ssl-ossl.so` 切替手順 |
+| [`docs/alpine-migration-guide.md`](docs/alpine-migration-guide.md) | **段階移行・コンテナ運用ガイド（Alpine Linux）**: musl libc / ネイティブ `.apk`・PHP 5.2 → 公式 `php84` 移行手順 |
 | [`docs/centos5-centos6-migration-guide.md`](docs/centos5-centos6-migration-guide.md) | **延命・脱出ガイド（CentOS 5 / 6）**: 稼働中サーバへの `local-php` 単体適用・パッチ済み `openssl` 併用・次期 OS 移行準備 |
 | [`docs/almalinux10-mysql4-operations.md`](docs/almalinux10-mysql4-operations.md) | AlmaLinux 10 での MySQL 4.0 / PHP-FPM 長期運用・移行チェックリスト（`thread_cache`・`LimitNOFILE`・`MALLOC_ARENA_MAX` 等） |
 | [`archive/`](archive/) | 旧 OS 構成・未 SecPatched 検証版・調査資料の退避先 |
@@ -79,8 +82,11 @@ dnf upgrade -y "php8.4-*"
 | ディレクトリ | 対象 OS | アーキテクチャ | PHP パッケージ形式 | OpenSSL / 期限切れ証明書対応 |
 | :--- | :--- | :--- | :--- | :--- |
 | [`secpatched/almalinux10/`](secpatched/almalinux10/) | AlmaLinux 10 (`x86_64_v2`) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
+| [`secpatched/almalinux9/`](secpatched/almalinux9/) | AlmaLinux 9 (EOL 2032-05) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
+| [`secpatched/almalinux8/`](secpatched/almalinux8/) | AlmaLinux 8 (EOL 2029-05) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 1.1.1k + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
 | [`secpatched/al2023/`](secpatched/al2023/) | Amazon Linux 2023 | `x86_64` / `aarch64` | `local-php` + `local-pear` | System OpenSSL 3.5.8 + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
 | [`secpatched/al2027/`](secpatched/al2027/) | Amazon Linux 2027 (Preview) | `aarch64` / `x86_64` | `local-php` + `local-pear` | System OpenSSL 3.5.8 + 隔離版 `opt-openssl-allow-expired`（公式 `mod_ssl-ossl.so` 切替） |
+| [`secpatched/alpine/`](secpatched/alpine/) | Alpine Linux 3.25+ (musl) | `x86_64` / `aarch64` | `local-php` + `local-pear` (`.apk`) | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
 | [`secpatched/centos6/`](secpatched/centos6/) | CentOS 6.10 (`Vault` + `EPEL 6`) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 1.0.1e（必要時は [`files.centos6/allow_expired_certificates/openssl-1.0.1e-58/`](files.centos6/allow_expired_certificates/openssl-1.0.1e-58/) 併用） |
 | [`secpatched/centos5.i386/`](secpatched/centos5.i386/) | CentOS 5.11 (`Vault` + `EPEL 5`) | `i386` / `i686` | `local-php` + `local-pear` | System OpenSSL 0.9.8e（必要時は [`files.centos5/allow_expired_certificates/openssl-0.9.8e-40/`](files.centos5/allow_expired_certificates/openssl-0.9.8e-40/) 併用） |
 
@@ -92,7 +98,7 @@ dnf upgrade -y "php8.4-*"
 - **MySQL 4.0.30 の 2038 年問題対策（2106 年対応）**:
   - `TIMESTAMP` の内部 4 バイト格納フォーマットを維持したまま符号なし 32bit（最大 `4294967295` = `2106-02-07 06:28:15 UTC`）まで拡張（`4.0.30-Y2106-local`）。
 - **OpenSSL 3.x 互換・期限切れ証明書 / SHA-1 / TLS 1.0 対応**:
-  - **AlmaLinux 10 / Amazon Linux 2023 / Amazon Linux 2027**: OS 標準 OpenSSL 3.x を無改造のまま残しつつ、期限切れ証明書許可パッチ済み OpenSSL 3.x を **`/opt/openssl-allow-expired/`**（`opt-openssl-allow-expired` RPM、`ld.so.conf.d` 非登録）に隔離配置。OS 標準 Apache 2.4 (`mod_ssl` / AL2027 は公式同梱の `mod_ssl-ossl.so`) へ systemd drop-in で `LD_LIBRARY_PATH` と `OPENSSL_CONF` を渡すだけで、Apache・`mod_ssl` のソースビルドなしに `SSLVerifyClient require` を含む期限切れ SHA-1 / TLS 1.0 mTLS に対応（OS 本体の `sshd`/`dnf` や `dnf upgrade` に影響なし）。
+  - **AlmaLinux 8 / 9 / 10・Amazon Linux 2023 / 2027・Alpine Linux**: OS 標準 OpenSSL（1.1.1k / 3.5.x）を無改造のまま残しつつ、期限切れ証明書許可パッチ済み OpenSSL を **`/opt/openssl-allow-expired/`**（`opt-openssl-allow-expired` パッケージ、`ld.so.conf.d` / `ld-musl-*.path` 非登録）に隔離配置。OS 標準 Apache 2.4 (`mod_ssl` / AL2027 は公式同梱の `mod_ssl-ossl.so`) へ `LD_LIBRARY_PATH` と `OPENSSL_CONF` を渡すだけで、Apache・`mod_ssl` のソースビルドなしに `SSLVerifyClient require` を含む期限切れ SHA-1 / TLS 1.0 mTLS に対応（OS 本体の `sshd`/`dnf`/`apk` に影響なし）。
   - **CentOS 5 / CentOS 6**: `local-php` 自体は OS 標準 OpenSSL をそのまま使用し、期限切れ証明書許可が必要な場合は `files.centos5/`・`files.centos6/` のパッチ済み `openssl` RPM を併用。
 
 ### ビルド例（リポジトリルートから）
@@ -103,8 +109,11 @@ docker build -f php84-almalinux10/Dockerfile -t tukiyo3/mysql4.0php8.4-appstream
 
 # PHP 5.2.17-SecPatched + MySQL 4.0.30-Y2106-local
 docker build --platform linux/amd64 -f secpatched/almalinux10/Dockerfile -t tukiyo3/mysql4.0php5.2:almalinux10-openssl3-x86_64 .
+docker build --platform linux/amd64 -f secpatched/almalinux9/Dockerfile  -t tukiyo3/mysql4.0php5.2:almalinux9-openssl3-x86_64 .
+docker build --platform linux/amd64 -f secpatched/almalinux8/Dockerfile  -t tukiyo3/mysql4.0php5.2:almalinux8-secpatched-x86_64 .
 docker build --platform linux/amd64 -f secpatched/centos6/Dockerfile     -t tukiyo3/mysql4.0php5.2:centos6-secpatched .
 ./secpatched/centos5.i386/bootstrap-base.sh && docker build -f secpatched/centos5.i386/Dockerfile -t tukiyo3/mysql4.0php5.2:centos5-i386-secpatched .
 docker build --platform linux/amd64 -f secpatched/al2023/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2023-x86_64 .
 docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
+docker build --platform linux/arm64 -f secpatched/alpine/Dockerfile      -t tukiyo3/mysql4.0php5.2:alpine-arm64 .
 ```
