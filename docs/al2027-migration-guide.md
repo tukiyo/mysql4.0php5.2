@@ -1,9 +1,9 @@
-# Amazon Linux 2027 (`aarch64` / Public Preview) 段階移行・先行検証ガイド
+# Amazon Linux 2027 (`aarch64` / `x86_64` / Public Preview) 段階移行・先行検証ガイド
 
-**Amazon Linux 2027 Public Preview（AWS Graviton `aarch64` / `dnf5` / GCC 16 / OpenSSL 3.5.8）** 向けの移行・先行検証ガイドです。
+**Amazon Linux 2027 Public Preview（`aarch64` AWS Graviton・`x86_64` 両対応 / `dnf5` / GCC 16 / OpenSSL 3.5.8）** 向けの移行・先行検証ガイドです。
 
 > **現時点の位置づけ（重要）**  
-> Amazon Linux 2027 は **Public Preview（プレビュー版）** です。今すぐの本番投入は **AlmaLinux 10（GA, 2035年まで）** または **Amazon Linux 2023（GA, 2029年まで）** を推奨します。本ガイドは、**2029年以降の AL2023 後継・Graviton (`arm64`) 移行を見据えた先行検証用**として活用してください。
+> Amazon Linux 2027 は **Public Preview（プレビュー版）** です。今すぐの本番投入は **AlmaLinux 10（GA, 2035年まで）** または **Amazon Linux 2023（GA, 2029年まで）** を推奨します。本ガイドは、**2029年以降の AL2023 後継（`x86_64` / Graviton `arm64`）を見据えた先行検証用**として活用してください。
 
 ---
 
@@ -26,15 +26,15 @@
 │ Phase 0: 現行サーバ（CentOS 5/6 または AL2023）の稼働中                    │
 │   ・mysqldump で DB 論理ダンプ取得（--default-character-set=sjis 等）      │
 └─────────────────────────────────────┬──────────────────────────────────────┘
-                                      │ Graviton (arm64) AL2027 検証環境構築
+                                      │ AL2027 (aarch64 / x86_64) 検証環境構築
                                       ▼
 ┌────────────────────────────────────────────────────────────────────────────┐
-│ Phase 1: Amazon Linux 2027 (arm64) ＋ PHP 5.2.17-SecPatched 先行検証       │
+│ Phase 1: Amazon Linux 2027 ＋ PHP 5.2.17-SecPatched 先行検証               │
 │   ・dnf5 で local-php / local-pear / opt-libmcrypt / opt-mhash /           │
 │     opt-mysql4 / opt-openssl-allow-expired を導入                          │
 │   ・/etc/httpd/conf.modules.d/00-ssl.conf を mod_ssl-ossl.so へ切替        │
 │   ・httpd.service drop-in で /opt/openssl-allow-expired を有効化           │
-│   ★無改造アプリ・期限切れ mTLS・arm64 上の MySQL 4.0 動作を検証            │
+│   ★無改造アプリ・期限切れ mTLS・AL2027 上の MySQL 4.0 動作を検証           │
 └─────────────────────────────────────┬──────────────────────────────────────┘
                                       │ AL2027 GA 後・PHP モダン化へ
                                       ▼
@@ -48,10 +48,10 @@
 
 ---
 
-## Phase 1 詳細構成図（Amazon Linux 2027 `aarch64`）
+## Phase 1 詳細構成図（Amazon Linux 2027 `aarch64` / `x86_64`）
 
 ```text
-[Amazon Linux 2027 (aarch64 / Graviton)]
+[Amazon Linux 2027 (aarch64 / x86_64)]
 
   クライアント (TLS 1.0 / SHA-1 / 期限切れ CA・クライアント証明書)
      │
@@ -68,10 +68,10 @@
   │       │                ├── /etc/php.ini, /etc/php.d/                 │
   │       │                ├── opt-libmcrypt / opt-mhash                 │
   │       │                ├── local-pear (/usr/local/pear)              │
-  │       │                └── opt-mysql4 (4.0.30-Y2106-local, arm64)    │
+  │       │                └── opt-mysql4 (4.0.30-Y2106-local)           │
   └───────┼──────────────────────────────────────────────────────────────┘
           ▼
-  /opt/openssl-allow-expired (3.5.8, arm64, httpd 専用隔離)
+  /opt/openssl-allow-expired (3.5.8, httpd 専用隔離)
 
   [sshd / dnf5 / curl / /usr/bin/openssl] ──▶ OS 公式 openssl-libs / aws-lc-libs
 ```
@@ -79,8 +79,8 @@
 ### 実施コマンド（Phase 1）
 
 ```bash
-# 1. RPM 一式と OS 標準 Apache 2.4 / mod_ssl を導入
-dnf5 install -y --setopt=install_weak_deps=False ./rpm.al2027.aarch64/*.rpm httpd mod_ssl
+# 1. RPM 一式と OS 標準 Apache 2.4 / mod_ssl を導入（<arch> は aarch64 または x86_64）
+dnf5 install -y --setopt=install_weak_deps=False ./rpm.al2027.<arch>/*.rpm httpd mod_ssl
 
 # 2. PHP / Apache 設定サンプルを配置し、MPM を prefork へ切替
 cp -a /usr/share/doc/local-php/etc-samples/php.ini /etc/php.ini

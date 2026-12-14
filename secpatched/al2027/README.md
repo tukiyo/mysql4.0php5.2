@@ -14,13 +14,18 @@ Amazon Linux 2027（`public.ecr.aws/amazonlinux/amazonlinux:2027`, GCC 16 / glib
 ## ビルドコマンド
 
 ```bash
+# aarch64 (Graviton / arm64)
 docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
+
+# x86_64（※ AL2027 は -march=x86-64-v3 前提のため、Apple Silicon Mac では Rosetta 2 ではなく QEMU x86_64 VM 上でのビルドを推奨）
+docker build --platform linux/amd64 -f secpatched/al2027/Dockerfile -t tukiyo3/mysql4.0php5.2:al2027-x86_64 .
 ```
 
 ## インストール（クリーンな Amazon Linux 2027 環境）
 
 ```bash
-dnf5 install -y --setopt=install_weak_deps=False ./rpm.al2027.aarch64/*.rpm httpd mod_ssl
+# aarch64 の場合（x86_64 の場合は rpm.al2027.x86_64 を指定）
+dnf5 install -y --setopt=install_weak_deps=False ./rpm.al2027.<arch>/*.rpm httpd mod_ssl
 ```
 
 新規サーバで PHP / Apache の設定サンプルを配置する場合：
@@ -31,6 +36,8 @@ cp -a /usr/share/doc/local-php/etc-samples/php.d /etc/
 cp -a /usr/share/doc/local-php/etc-samples/httpd/conf.d/php.conf /etc/httpd/conf.d/
 cp -a /usr/share/doc/local-php/etc-samples/httpd/conf.modules.d/10-php52.conf /etc/httpd/conf.modules.d/
 ```
+
+※ `mod_php5`（`libphp5.so`）を動かす場合は `/etc/httpd/conf.modules.d/00-mpm.conf` で `mpm_prefork_module` を有効にしてください。
 
 ## Apache 2.4 (`httpd`) で期限切れ証明書・SHA-1・TLS 1.0 を有効化する手順
 

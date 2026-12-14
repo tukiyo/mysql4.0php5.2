@@ -1,6 +1,6 @@
 # Alpine Linux (`x86_64` / `aarch64`) 段階移行・コンテナ運用ガイド（PHP 5.2 → PHP 8.4）
 
-超軽量な **Alpine Linux（musl libc、3.25+、`x86_64` / `aarch64` 両対応）** へ、CentOS 5/6 から **コンテナ化・OS 移行（Phase 1: PHP 5.2）** と **PHP モダン化（Phase 2〜3: 公式 `php84`）** を分けて移行・運用する手順と構成図です。
+超軽量な **Alpine Linux 3.25（musl libc、`x86_64` / `aarch64` 両対応）** へ、CentOS 5/6 から **コンテナ化・OS 移行（Phase 1: PHP 5.2）** と **PHP モダン化（Phase 2〜3: 公式 `php84`）** を分けて移行・運用する手順と構成図です。
 
 > **他ディストリビューション（AlmaLinux / Amazon Linux）との違い**
 > - **パッケージ形式**: RPM ではなく Alpine ネイティブの **`.apk` パッケージ**（全 10 `.apk` + `xdebug52.so`）を生成します。
@@ -46,7 +46,7 @@
 ## Phase 1: Alpine Linux ＋ PHP 5.2.17-SecPatched 構成図と手順
 
 ```text
-[Alpine Linux 3.25+ (x86_64 / aarch64, musl libc)]  ── Phase 1 ──
+[Alpine Linux 3.25 (x86_64 / aarch64, musl libc)]  ── Phase 1 ──
 
   クライアント (TLS 1.0 / SHA-1 / 期限切れ CA・クライアント証明書)
      │
@@ -126,7 +126,7 @@ grep -E 'lib(ssl|crypto)' /proc/$(cat /run/apache2/httpd.pid)/maps | awk '{print
 ## Phase 2〜3: Alpine Linux での公式 PHP 8.4 移行
 
 ```text
-[Alpine Linux 3.25+ (x86_64 / aarch64)]  ── Phase 3: PHP 8.4 移行完了状態 ──
+[Alpine Linux 3.25 (x86_64 / aarch64)]  ── Phase 3: PHP 8.4 移行完了状態 ──
 
   OS 標準 Apache 2.4 (mpm_event)
     ├── OS 標準 mod_ssl.so ──▶ /opt/openssl-allow-expired (必要時のみ継続)

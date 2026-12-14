@@ -1,6 +1,6 @@
 # CentOS 5.11 (`i386`) / CentOS 6 (`x86_64`) SecPatched 適用・延命＆脱出ガイド
 
-現在稼働中の **CentOS 5.11 (`i386`)** および **CentOS 6 (`x86_64`)** サーバに対して、既存設定やサービスへ極力影響を与えずに **PHP 5.2.17-SecPatched (`local-php-5.2.17-2.sec202612`)** および（必要時）**期限切れ証明書許可 OpenSSL RPM** を適用し、その後 AlmaLinux 10 / Amazon Linux 2023 へ安全に移行するための手順書です。
+現在稼働中の **CentOS 5.11 (`i386`)** および **CentOS 6 (`x86_64`)** サーバに対して、既存設定やサービスへ極力影響を与えずに **PHP 5.2.17-SecPatched (`local-php-5.2.17-2.sec202612`)** および（必要時）**期限切れ証明書許可 OpenSSL RPM** を適用し、その後 AlmaLinux 8 / 9 / 10・Amazon Linux 2023 / 2027・Alpine Linux 3.25 へ安全に移行するための手順書です。
 
 ---
 
@@ -26,8 +26,11 @@
                          │  【Step B】次期 OS へ段階移行（別ガイド参照）
                          ▼
    ・最有力（長期・汎用・PHP 8.4 対応）: docs/almalinux10-migration-guide.md
+   ・x86-64-v2 環境・EOL 2032-05:        docs/almalinux9-migration-guide.md
+   ・既存 EL8 / OpenSSL 1.1.1k 基盤:     docs/almalinux8-migration-guide.md
    ・AWS EC2 今すぐ本番:                 docs/al2023-migration-guide.md
-   ・AWS Graviton 先行検証:              docs/al2027-migration-guide.md
+   ・AWS 先行検証 (aarch64 / x86_64):    docs/al2027-migration-guide.md
+   ・超軽量コンテナ (musl / .apk):       docs/alpine-migration-guide.md
 ```
 
 ---
@@ -121,7 +124,7 @@ sudo openssl verify -CAfile /path/to/ca.crt /path/to/server.crt
 
 ---
 
-## Step 4: 次期 OS（AlmaLinux 10 / AL2023）へ脱出するための事前準備
+## Step 4: 次期 OS（AlmaLinux / Amazon Linux / Alpine）へ脱出するための事前準備
 
 CentOS 5 / 6 はすでに OS 自体が EOL のため、SecPatched で延命している間に以下を準備して次期 OS へ移行します。
 
@@ -139,5 +142,8 @@ CentOS 5 / 6 はすでに OS 自体が EOL のため、SecPatched で延命し�
 
 - [`secpatched/centos5.i386/README.md`](../secpatched/centos5.i386/README.md) / [`secpatched/centos6/README.md`](../secpatched/centos6/README.md)
 - [`docs/almalinux10-migration-guide.md`](almalinux10-migration-guide.md)（最有力・長期移行先）
+- [`docs/almalinux9-migration-guide.md`](almalinux9-migration-guide.md)（AlmaLinux 9 移行先）
+- [`docs/almalinux8-migration-guide.md`](almalinux8-migration-guide.md)（AlmaLinux 8 移行先）
 - [`docs/al2023-migration-guide.md`](al2023-migration-guide.md)（AWS EC2 移行先）
-- [`docs/al2027-migration-guide.md`](al2027-migration-guide.md)（AWS Graviton 先行検証）
+- [`docs/al2027-migration-guide.md`](al2027-migration-guide.md)（AWS 先行検証・`aarch64` / `x86_64`）
+- [`docs/alpine-migration-guide.md`](alpine-migration-guide.md)（Alpine Linux 3.25 コンテナ移行先）

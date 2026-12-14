@@ -27,7 +27,7 @@ MySQL 4.0（旧 16 バイトパスワード認証 `scramble_323`・`ujis`/`sjis`
 | [`docs/almalinux9-migration-guide.md`](docs/almalinux9-migration-guide.md) | **段階移行ガイド（AlmaLinux 9）**: CentOS 5/6 → AlmaLinux 9 (PHP 5.2) → AppStream PHP 8.4 移行手順 |
 | [`docs/almalinux8-migration-guide.md`](docs/almalinux8-migration-guide.md) | **段階移行ガイド（AlmaLinux 8）**: CentOS 5/6 → AlmaLinux 8 (PHP 5.2 + 隔離 OpenSSL 1.1.1k) 移行手順 |
 | [`docs/al2023-migration-guide.md`](docs/al2023-migration-guide.md) | **段階移行ガイド（Amazon Linux 2023）**: AWS EC2 上での PHP 5.2 移行 → OS 標準 PHP 8.4 移行手順 |
-| [`docs/al2027-migration-guide.md`](docs/al2027-migration-guide.md) | **先行検証・移行ガイド（Amazon Linux 2027）**: Graviton (`arm64`)・公式 `mod_ssl-ossl.so` 切替手順 |
+| [`docs/al2027-migration-guide.md`](docs/al2027-migration-guide.md) | **先行検証・移行ガイド（Amazon Linux 2027）**: `aarch64` (Graviton) / `x86_64`・公式 `mod_ssl-ossl.so` 切替手順 |
 | [`docs/alpine-migration-guide.md`](docs/alpine-migration-guide.md) | **段階移行・コンテナ運用ガイド（Alpine Linux）**: musl libc / ネイティブ `.apk`・PHP 5.2 → 公式 `php84` 移行手順 |
 | [`docs/centos5-centos6-migration-guide.md`](docs/centos5-centos6-migration-guide.md) | **延命・脱出ガイド（CentOS 5 / 6）**: 稼働中サーバへの `local-php` 単体適用・パッチ済み `openssl` 併用・次期 OS 移行準備 |
 | [`docs/almalinux10-mysql4-operations.md`](docs/almalinux10-mysql4-operations.md) | AlmaLinux 10 での MySQL 4.0 / PHP-FPM 長期運用・移行チェックリスト（`thread_cache`・`LimitNOFILE`・`MALLOC_ARENA_MAX` 等） |
@@ -115,6 +115,7 @@ docker build --platform linux/amd64 -f secpatched/centos6/Dockerfile     -t tuki
 ./secpatched/centos5.i386/bootstrap-base.sh && docker build -f secpatched/centos5.i386/Dockerfile -t tukiyo3/mysql4.0php5.2:centos5-i386-secpatched .
 docker build --platform linux/amd64 -f secpatched/al2023/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2023-x86_64 .
 docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
+docker build --platform linux/amd64 -f secpatched/al2027/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2027-x86_64 .
 docker build --platform linux/amd64 -f secpatched/alpine/Dockerfile      -t tukiyo3/mysql4.0php5.2:alpine3.25-x86_64 .
 docker build --platform linux/arm64 -f secpatched/alpine/Dockerfile      -t tukiyo3/mysql4.0php5.2:alpine3.25-arm64 .
 ```

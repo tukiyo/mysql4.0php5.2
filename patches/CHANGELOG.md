@@ -3,8 +3,8 @@
 ## PHP 5.2.17-SecPatched (`5.2.17+sec202612`)
 
 ### Version & Package Identification
-- **Drop-in `local-php` Packaging (CentOS 5.11 `i386` / CentOS 6 `x86_64` / AlmaLinux 8・9・10 `x86_64` / Amazon Linux 2023 `x86_64` / Amazon Linux 2027 `aarch64` / Alpine Linux 3.25 `x86_64`・`aarch64`)**:
-  - Packaged as `local-php-5.2.17-2.sec202612` (`.i386` / `.el6.x86_64` / `.el8.x86_64` / `.el9.x86_64` / `.el10.x86_64` / `.amzn2023.x86_64` / `.amzn2027.aarch64`, and `local-php-5.2.17-r2.apk` on Alpine Linux) so existing `local-php-5.2.17-1` installations can be upgraded directly via `rpm -Uvh`.
+- **Drop-in `local-php` Packaging (CentOS 5.11 `i386` / CentOS 6 `x86_64` / AlmaLinux 8・9・10 `x86_64` / Amazon Linux 2023 `x86_64` / Amazon Linux 2027 `aarch64`・`x86_64` / Alpine Linux 3.25 `x86_64`・`aarch64`)**:
+  - Packaged as `local-php-5.2.17-2.sec202612` (`.i386` / `.el6.x86_64` / `.el8.x86_64` / `.el9.x86_64` / `.el10.x86_64` / `.amzn2023.x86_64` / `.amzn2027.{aarch64,x86_64}`, and `local-php-5.2.17-r2.apk` on Alpine Linux) so existing `local-php-5.2.17-1` installations can be upgraded directly via `rpm -Uvh`.
   - Excludes all `/etc/*` files (`/etc/php.ini`, `/etc/php.d/*`, `/etc/httpd/conf.d/*`, `/etc/apache2/conf.d/*`, etc.) so existing host or configuration-managed files are never overwritten on upgrade (EL8 / EL9 / EL10 / AL2023 / AL2027 / Alpine bundle sample configs under `/usr/share/doc/local-php/etc-samples/`).
   - Excludes PEAR CLI wrappers (`pear`, `peardev`, `pecl`, `php_beautifier`, `gen_php_doc.sh`) so `local-php` and `local-pear` (`Requires: local-php = 5.2.17`) coexist with zero file overlap.
   - Strips `/usr/local/php/bin/php` only (keeping `libphp5.so` and shared extensions unstripped) to match legacy build behavior; bundles documentation and applied patches under `/usr/share/doc/local-php/`.

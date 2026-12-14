@@ -31,6 +31,7 @@ docker build --platform linux/amd64 -f secpatched/almalinux8/Dockerfile  -t tuki
 # Amazon Linux 2023 / 2027
 docker build --platform linux/amd64 -f secpatched/al2023/Dockerfile -t tukiyo3/mysql4.0php5.2:al2023-x86_64 .
 docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
+docker build --platform linux/amd64 -f secpatched/al2027/Dockerfile -t tukiyo3/mysql4.0php5.2:al2027-x86_64 .
 
 # Alpine Linux 3.25 (x86_64 / aarch64)
 docker build --platform linux/amd64 -f secpatched/alpine/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine3.25-x86_64 .

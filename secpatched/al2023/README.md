@@ -32,6 +32,8 @@ cp -a /usr/share/doc/local-php/etc-samples/httpd/conf.d/php.conf /etc/httpd/conf
 cp -a /usr/share/doc/local-php/etc-samples/httpd/conf.modules.d/10-php52.conf /etc/httpd/conf.modules.d/
 ```
 
+※ `mod_php5`（`libphp5.so`）を動かす場合は `/etc/httpd/conf.modules.d/00-mpm.conf` で `mpm_prefork_module` を有効にしてください。
+
 ## Apache 2.4 (`httpd`) で期限切れ証明書・SHA-1・TLS 1.0 を有効化する手順
 
 ```bash
