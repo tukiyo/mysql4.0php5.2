@@ -3,9 +3,9 @@
 ## PHP 5.2.17-SecPatched (`5.2.17+sec202612`)
 
 ### Version & Package Identification
-- **Drop-in `local-php` Packaging (CentOS 5.11 `i386` / CentOS 6 `x86_64` / AlmaLinux 10 `x86_64` / Amazon Linux 2023 `x86_64` / Amazon Linux 2027 `aarch64`)**:
-  - Packaged as `local-php-5.2.17-2.sec202612` (`.i386` / `.el6.x86_64` / `.el10.x86_64` / `.amzn2023.x86_64` / `.amzn2027.aarch64`) so existing `local-php-5.2.17-1` installations can be upgraded directly via `rpm -Uvh`.
-  - Excludes all `/etc/*` files (`/etc/php.ini`, `/etc/php.d/*`, `/etc/httpd/conf.d/*`, etc.) so existing host or Puppet-managed configurations are never overwritten on upgrade (EL10 / AL2023 / AL2027 bundle sample configs under `/usr/share/doc/local-php/etc-samples/`).
+- **Drop-in `local-php` Packaging (CentOS 5.11 `i386` / CentOS 6 `x86_64` / AlmaLinux 8・9・10 `x86_64` / Amazon Linux 2023 `x86_64` / Amazon Linux 2027 `aarch64` / Alpine Linux 3.25 `x86_64`・`aarch64`)**:
+  - Packaged as `local-php-5.2.17-2.sec202612` (`.i386` / `.el6.x86_64` / `.el8.x86_64` / `.el9.x86_64` / `.el10.x86_64` / `.amzn2023.x86_64` / `.amzn2027.aarch64`, and `local-php-5.2.17-r2.apk` on Alpine Linux) so existing `local-php-5.2.17-1` installations can be upgraded directly via `rpm -Uvh`.
+  - Excludes all `/etc/*` files (`/etc/php.ini`, `/etc/php.d/*`, `/etc/httpd/conf.d/*`, `/etc/apache2/conf.d/*`, etc.) so existing host or configuration-managed files are never overwritten on upgrade (EL8 / EL9 / EL10 / AL2023 / AL2027 / Alpine bundle sample configs under `/usr/share/doc/local-php/etc-samples/`).
   - Excludes PEAR CLI wrappers (`pear`, `peardev`, `pecl`, `php_beautifier`, `gen_php_doc.sh`) so `local-php` and `local-pear` (`Requires: local-php = 5.2.17`) coexist with zero file overlap.
   - Strips `/usr/local/php/bin/php` only (keeping `libphp5.so` and shared extensions unstripped) to match legacy build behavior; bundles documentation and applied patches under `/usr/share/doc/local-php/`.
 - **Security Patched Branding (`SecPatched`)** (`patches/php-5.2.17/security/99-php-5.2.17-secpatched-version.patch`):
@@ -26,14 +26,15 @@
 - **CVE-2019-6977** (`12-php-5.2.17-cve-2019-6977-gd-colormatch-overflow.patch`): Added palette index bounds checking (`0 <= color < im2->colorsTotal <= gdMaxColors`) in `gdImageColorMatch()` (`ext/gd/libgd/gd_topal.c`) and error handling in `ext/gd/gd.c`.
 
 ### OpenSSL Compatibility & Expired Certificate Handling
-- **AlmaLinux 10 / Amazon Linux 2023 / Amazon Linux 2027 (`local-php` + `opt-openssl-allow-expired`)**:
+- **AlmaLinux 9 / 10・Amazon Linux 2023 / 2027・Alpine Linux 3.25 (`local-php` + `opt-openssl-allow-expired` OpenSSL 3.5.x)**:
   - `local-php` applies `patches/php-5.2.17/openssl/php-5.2.17-openssl3.patch` for OpenSSL 3.x API compatibility only (no PHP-side expired-certificate patch).
-  - Expired certificate acceptance (including Apache 2.4 `mod_ssl` `SSLVerifyClient require` with expired SHA-1 / TLS 1.0 CA, server, and client certificates) is provided by the separate isolated **`opt-openssl-allow-expired`** RPM installed under `/opt/openssl-allow-expired/` (`patches/openssl/openssl-3.5-allow-expired-certificates.patch` + `opt-openssl3-allow-expired.cnf`). It is NOT registered in `/etc/ld.so.conf.d/`, does not touch OS `openssl-libs`, and is enabled selectively for `httpd.service` via a systemd drop-in (`LD_LIBRARY_PATH` + `OPENSSL_CONF`). On Amazon Linux 2027, switch `/etc/httpd/conf.modules.d/00-ssl.conf` to the official OpenSSL-linked `mod_ssl-ossl.so`.
+  - Expired certificate acceptance (including Apache 2.4 `mod_ssl` `SSLVerifyClient require` with expired SHA-1 / TLS 1.0 CA, server, and client certificates) is provided by the separate isolated **`opt-openssl-allow-expired`** package installed under `/opt/openssl-allow-expired/` (`patches/openssl/openssl-3.5-allow-expired-certificates.patch` + `opt-openssl3-allow-expired.cnf`, or `opt-openssl3-generic-allow-expired.cnf` on Alpine Linux). It is NOT registered in `/etc/ld.so.conf.d/` or `/etc/ld-musl-*.path`, does not touch OS `openssl-libs` / `libssl3`, and is enabled selectively for `httpd` via `LD_LIBRARY_PATH` + `OPENSSL_CONF` (systemd drop-in or OpenRC / container env). On Amazon Linux 2027, switch `/etc/httpd/conf.modules.d/00-ssl.conf` to the official OpenSSL-linked `mod_ssl-ossl.so`.
+- **AlmaLinux 8 (`local-php` + `opt-openssl-allow-expired` OpenSSL 1.1.1k)**:
+  - `local-php` applies `patches/php-5.2.17/openssl/php-5.2.17-openssl111.patch` against stock OS OpenSSL 1.1.1k.
+  - Expired certificate acceptance for Apache 2.4 `mod_ssl` is provided by isolated **`opt-openssl-allow-expired`** under `/opt/openssl-allow-expired/` (`patches/openssl/openssl-1.1.1k-allow-expired-certificates.patch` + `opt-openssl111-allow-expired.cnf`) via `httpd.service` systemd drop-in.
 - **CentOS 5.11 `i386` / CentOS 6 `x86_64` (`local-php`)**:
   - Built cleanly against stock OS OpenSSL (`0.9.8e` / `1.0.1e`) with no custom PHP-side expired-certificate patch.
   - When expired-certificate acceptance is needed for `httpd + mod_ssl`, pair with the rebuilt OS `openssl` RPM under `files.centos5/allow_expired_certificates/openssl-0.9.8e-40/` or `files.centos6/allow_expired_certificates/openssl-1.0.1e-58/`.
-- **OpenSSL 1.1.1k (Oracle Linux 8 / AlmaLinux 9)**:
-  - `patches/openssl/openssl-1.1.1k-allow-expired-certificates.patch` and `patches/php-5.2.17/openssl/php-5.2.17-openssl111.patch`.
 
 ## MySQL 4.0.30 Y2106 Extension (`opt-mysql4` / `mysql4.0.30-Y2106-local`)
 - **Server Version Branding**: Built with `--with-server-suffix=-Y2106-local` so `mysqld --version` and `SELECT VERSION()` report `4.0.30-Y2106-local`.

@@ -15,7 +15,7 @@ OpenSSL のバージョンによって、期限切れ証明書許可およびレ
 
 ## 期限切れ証明書許可オプション（`[php52_compat]` — 任意ディストリで PHP 側パッチを使う場合）
 
-`php-5.2.17-openssl3-allow-expired-certificates.patch` を併用するカスタム構成では、PHP 側の期限切れ証明書許可は **デフォルト無効（`no`）** であり、`/etc/php52-openssl3.cnf`（または `$OPENSSL_CONF` / 標準 `openssl.cnf`）の独立セクションで切り替えます（`secpatched/` の AlmaLinux 10 / AL2023 / AL2027 標準ビルドでは PHP 側パッチを使わず、下記の `/opt/openssl-allow-expired/` 隔離方式に統一しています）。
+`php-5.2.17-openssl3-allow-expired-certificates.patch` を併用するカスタム構成では、PHP 側の期限切れ証明書許可は **デフォルト無効（`no`）** であり、`/etc/php52-openssl3.cnf`（または `$OPENSSL_CONF` / 標準 `openssl.cnf`）の独立セクションで切り替えます（`secpatched/` の AlmaLinux 8 / 9 / 10・AL2023 / AL2027・Alpine Linux 3.25 標準ビルドでは PHP 側パッチを使わず、下記の `/opt/openssl-allow-expired/` 隔離方式に統一しています）。
 
 ```ini
 [php52_compat]
@@ -39,7 +39,7 @@ allow_expired_certs = yes   # yes/on/true/1 で有効（未指定・その他は
   2. `<VirtualHost *:443>` に `SSLProtocol all` と `SSLCipherSuite DEFAULT:@SECLEVEL=0` を指定する（既定の `PROFILE=SYSTEM` だと RSA 1024bit で `ee key too small` 起動失敗、および TLS 1.0/1.1 が拒否される）。
 - **Amazon Linux 2027（AWS-LC 版 `mod_ssl`）**:
   - `mod_ssl` が AWS-LC にリンクされているため、`SSLCipherSuite` に `@SECLEVEL=0` を書くと `INVALID_COMMAND` で起動失敗します。代わりに `SSLProtocol all` と `SSLCipherSuite DEFAULT`（または `ALL:!aNULL:!eNULL`）を指定してください。
-- ※Apache 側がクライアント証明書を検証する `SSLVerifyClient require` で期限切れ CA・クライアント証明書を許容したい場合は、AlmaLinux 10 向けに隔離配置する **`opt-openssl-allow-expired`**（`/opt/openssl-allow-expired/`＋`httpd.service` の `LD_LIBRARY_PATH` / `OPENSSL_CONF` 指定、詳細は [`secpatched/almalinux10/README.md`](../../secpatched/almalinux10/README.md)）を使用してください。
+- ※Apache 側がクライアント証明書を検証する `SSLVerifyClient require` で期限切れ CA・クライアント証明書を許容したい場合は、AlmaLinux 8 / 9 / 10・AL2023 / AL2027・Alpine Linux 3.25 向けに隔離配置する **`opt-openssl-allow-expired`**（`/opt/openssl-allow-expired/`＋`httpd` の `LD_LIBRARY_PATH` / `OPENSSL_CONF` 指定、詳細は各 `secpatched/*/README.md`）を使用してください。
 
 ## バージョン別の適用方法
 
@@ -65,7 +65,7 @@ cd openssl-1.1.1k
 patch -p1 < /path/to/patches/openssl/openssl-1.1.1k-allow-expired-certificates.patch
 ```
 
-※ RPM spec ファイル（例: `openssl.spec` / `compat-openssl11.spec`）へ組み込む場合は `SOURCES/` へコピーして `Patch900:` として登録します（参考: `Dockerfile/ol8`, `Dockerfile/almalinux9`）。
+※ RPM spec ファイル（例: `openssl.spec` / `compat-openssl11.spec`）へ組み込む場合は `SOURCES/` へコピーして `Patch900:` として登録します（参考: `archive/Dockerfile/ol8`, `archive/Dockerfile/almalinux9`）。
 
 ### 3. （参考）OpenSSL 1.0.2u 環境（CentOS 6 / 7 等）
 OpenSSL 1.0.2u をソースビルドしていた旧環境では、`crypto/x509/x509_vfy.c` の `check_cert_time()` 相当箇所へ `return 1;` を挿入する手法（`Dockerfile/centos6-openssl102u` 参照）が使われていました。新規環境では OpenSSL 3.x または 1.1.1k 方式を推奨します。

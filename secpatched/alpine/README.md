@@ -1,6 +1,6 @@
-# secpatched/alpine (Alpine Linux `x86_64` / `aarch64` — `local-php` + `opt-openssl-allow-expired` `.apk`)
+# secpatched/alpine (Alpine Linux 3.25 `x86_64` / `aarch64` — `local-php` + `opt-openssl-allow-expired` `.apk`)
 
-Alpine Linux（musl libc、3.25+、`x86_64` / `aarch64` 両対応）向けに、CentOS 5/6・AlmaLinux と同じ **`local-php` 形式** の PHP 5.2.17-SecPatched + MySQL 4.0.30-Y2106-local、および OS 標準の Apache 2.4 (`apache2-ssl` / `mod_ssl.so`) と組み合わせて使う隔離型 OpenSSL 3.5.x（`opt-openssl-allow-expired`）をビルドし、ネイティブ **`.apk` パッケージ**として出力する構成です。
+Alpine Linux 3.25（musl libc、既定ベース `alpine:3.25`、`x86_64` / `aarch64` 両対応）向けに、CentOS 5/6・AlmaLinux と同じ **`local-php` 形式** の PHP 5.2.17-SecPatched + MySQL 4.0.30-Y2106-local、および OS 標準の Apache 2.4 (`apache2-ssl` / `mod_ssl.so`) と組み合わせて使う隔離型 OpenSSL 3.5.x（`opt-openssl-allow-expired`）をビルドし、ネイティブ **`.apk` パッケージ**として出力する構成です。
 
 ## 主な特徴
 
@@ -23,17 +23,17 @@ Alpine Linux（musl libc、3.25+、`x86_64` / `aarch64` 両対応）向けに、
 
 ```bash
 # x86_64
-docker build --platform linux/amd64 -f secpatched/alpine/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine-x86_64 .
+docker build --platform linux/amd64 -f secpatched/alpine/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine3.25-x86_64 .
 
 # aarch64 (arm64)
-docker build --platform linux/arm64 -f secpatched/alpine/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine-arm64 .
+docker build --platform linux/arm64 -f secpatched/alpine/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine3.25-arm64 .
 ```
 
 ## インストール（クリーンな Alpine Linux 環境）
 
 ```bash
 apk add --no-cache apache2 apache2-ssl libmcrypt libxml2 libpng libjpeg-turbo freetype ncurses-libs zlib libstdc++
-apk add --allow-untrusted ./apk.alpine.<arch>/*.apk
+apk add --allow-untrusted ./apk.alpine3.25.<arch>/*.apk
 ```
 
 新規環境で PHP / Apache の設定サンプルを配置する場合：

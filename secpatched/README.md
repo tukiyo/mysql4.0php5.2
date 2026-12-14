@@ -2,7 +2,7 @@
 
 セキュリティバックポートパッチ 01〜12 を適用した **`PHP 5.2.17-SecPatched (5.2.17+sec202612)`** および 2106 年対応の **`opt-mysql4` (`4.0.30-Y2106-local`)** の各ディストリビューション向けビルド構成です。
 
-全ディストリビューションで **`local-php` 形式**（`local-php-5.2.17-2.sec202612`、`/etc/*` 非含有、`local-pear` 分離、PHP 側期限切れパッチなし、`ext/exif` 無効、`bin/php` のみ strip）に統一しています。
+全ディストリビューションで **`local-php` 形式**（RPM は `local-php-5.2.17-2.sec202612`、Alpine `.apk` は `local-php-5.2.17-r2.apk`。いずれも `/etc/*` 非含有、`local-pear` 分離、PHP 側期限切れパッチなし、`ext/exif` 無効、`bin/php` のみ strip）に統一しています。
 
 - **AlmaLinux 8 / 9 / 10・Amazon Linux 2023 / 2027・Alpine Linux**: OS 本体の `openssl-libs` / `libssl3` を汚さずに Apache 2.4 (`mod_ssl`) で期限切れ・SHA-1・TLS 1.0 証明書を扱える隔離版 **`opt-openssl-allow-expired`**（`/opt/openssl-allow-expired/`）を同梱（AL2027 は公式同梱の `mod_ssl-ossl.so` を使用）。
 - **CentOS 6 / CentOS 5**: 必要に応じて `files.centos6/`・`files.centos5/` のパッチ済み `openssl` RPM を併用。
@@ -16,7 +16,7 @@
 | [`almalinux8/`](almalinux8/) | AlmaLinux 8 (EOL 2029-05) | `x86_64` | `local-php` | System OpenSSL 1.1.1k + `opt-openssl-allow-expired` | [`docs/almalinux8-migration-guide.md`](../docs/almalinux8-migration-guide.md) |
 | [`al2023/`](al2023/) | Amazon Linux 2023 (EOL 2029-06) | `x86_64` / `aarch64` | `local-php` | System OpenSSL 3.5.8 + `opt-openssl-allow-expired` | [`docs/al2023-migration-guide.md`](../docs/al2023-migration-guide.md) |
 | [`al2027/`](al2027/) | Amazon Linux 2027 (Preview) | `aarch64` / `x86_64` | `local-php` | System OpenSSL 3.5.8 + `opt-openssl-allow-expired` (`mod_ssl-ossl.so`) | [`docs/al2027-migration-guide.md`](../docs/al2027-migration-guide.md) |
-| [`alpine/`](alpine/) | Alpine Linux 3.25+ (musl / `.apk`) | `x86_64` / `aarch64` | `local-php` (`.apk`) | System OpenSSL 3.5.x + `opt-openssl-allow-expired` | [`docs/alpine-migration-guide.md`](../docs/alpine-migration-guide.md) |
+| [`alpine/`](alpine/) | Alpine Linux 3.25 (musl / `.apk`) | `x86_64` / `aarch64` | `local-php` (`.apk`) | System OpenSSL 3.5.x + `opt-openssl-allow-expired` | [`docs/alpine-migration-guide.md`](../docs/alpine-migration-guide.md) |
 | [`centos6/`](centos6/) | CentOS 6.10 (`Vault` + `EPEL 6`) | `x86_64` | `local-php` | System OpenSSL 1.0.1e（`files.centos6/` で併用可） | [`docs/centos5-centos6-migration-guide.md`](../docs/centos5-centos6-migration-guide.md) |
 | [`centos5.i386/`](centos5.i386/) | CentOS 5.11 (`Vault` + `EPEL 5`) | `i386` | `local-php` | System OpenSSL 0.9.8e（`files.centos5/` で併用可） | [`docs/centos5-centos6-migration-guide.md`](../docs/centos5-centos6-migration-guide.md) |
 
@@ -32,9 +32,9 @@ docker build --platform linux/amd64 -f secpatched/almalinux8/Dockerfile  -t tuki
 docker build --platform linux/amd64 -f secpatched/al2023/Dockerfile -t tukiyo3/mysql4.0php5.2:al2023-x86_64 .
 docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
 
-# Alpine Linux (x86_64 / aarch64)
-docker build --platform linux/amd64 -f secpatched/alpine/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine-x86_64 .
-docker build --platform linux/arm64 -f secpatched/alpine/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine-arm64 .
+# Alpine Linux 3.25 (x86_64 / aarch64)
+docker build --platform linux/amd64 -f secpatched/alpine/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine3.25-x86_64 .
+docker build --platform linux/arm64 -f secpatched/alpine/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine3.25-arm64 .
 
 # CentOS 6 (x86_64)
 docker build --platform linux/amd64 -f secpatched/centos6/Dockerfile -t tukiyo3/mysql4.0php5.2:centos6-secpatched .

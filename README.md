@@ -86,7 +86,7 @@ dnf upgrade -y "php8.4-*"
 | [`secpatched/almalinux8/`](secpatched/almalinux8/) | AlmaLinux 8 (EOL 2029-05) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 1.1.1k + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
 | [`secpatched/al2023/`](secpatched/al2023/) | Amazon Linux 2023 | `x86_64` / `aarch64` | `local-php` + `local-pear` | System OpenSSL 3.5.8 + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
 | [`secpatched/al2027/`](secpatched/al2027/) | Amazon Linux 2027 (Preview) | `aarch64` / `x86_64` | `local-php` + `local-pear` | System OpenSSL 3.5.8 + 隔離版 `opt-openssl-allow-expired`（公式 `mod_ssl-ossl.so` 切替） |
-| [`secpatched/alpine/`](secpatched/alpine/) | Alpine Linux 3.25+ (musl) | `x86_64` / `aarch64` | `local-php` + `local-pear` (`.apk`) | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
+| [`secpatched/alpine/`](secpatched/alpine/) | Alpine Linux 3.25 (musl) | `x86_64` / `aarch64` | `local-php` + `local-pear` (`.apk`) | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
 | [`secpatched/centos6/`](secpatched/centos6/) | CentOS 6.10 (`Vault` + `EPEL 6`) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 1.0.1e（必要時は [`files.centos6/allow_expired_certificates/openssl-1.0.1e-58/`](files.centos6/allow_expired_certificates/openssl-1.0.1e-58/) 併用） |
 | [`secpatched/centos5.i386/`](secpatched/centos5.i386/) | CentOS 5.11 (`Vault` + `EPEL 5`) | `i386` / `i686` | `local-php` + `local-pear` | System OpenSSL 0.9.8e（必要時は [`files.centos5/allow_expired_certificates/openssl-0.9.8e-40/`](files.centos5/allow_expired_certificates/openssl-0.9.8e-40/) 併用） |
 
@@ -115,5 +115,6 @@ docker build --platform linux/amd64 -f secpatched/centos6/Dockerfile     -t tuki
 ./secpatched/centos5.i386/bootstrap-base.sh && docker build -f secpatched/centos5.i386/Dockerfile -t tukiyo3/mysql4.0php5.2:centos5-i386-secpatched .
 docker build --platform linux/amd64 -f secpatched/al2023/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2023-x86_64 .
 docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
-docker build --platform linux/arm64 -f secpatched/alpine/Dockerfile      -t tukiyo3/mysql4.0php5.2:alpine-arm64 .
+docker build --platform linux/amd64 -f secpatched/alpine/Dockerfile      -t tukiyo3/mysql4.0php5.2:alpine3.25-x86_64 .
+docker build --platform linux/arm64 -f secpatched/alpine/Dockerfile      -t tukiyo3/mysql4.0php5.2:alpine3.25-arm64 .
 ```

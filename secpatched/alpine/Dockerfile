@@ -1,4 +1,4 @@
-ARG BASE_IMAGE=alpine:latest
+ARG BASE_IMAGE=alpine:3.25
 FROM ${BASE_IMAGE}
 
 RUN apk add --no-cache \

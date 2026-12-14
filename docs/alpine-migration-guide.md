@@ -74,7 +74,7 @@
 ```bash
 # 1. OS 標準の依存パッケージとビルド済み .apk 一式を導入
 apk add --no-cache apache2 apache2-ssl openssl libmcrypt libxml2 libpng libjpeg-turbo freetype ncurses-libs zlib libstdc++
-apk add --allow-untrusted ./apk.alpine.<arch>/*.apk
+apk add --allow-untrusted ./apk.alpine3.25.<arch>/*.apk
 
 # 2. PHP / Apache 設定サンプルを配置（既存 /etc/* 管理済みの場合は不要）
 cp -a /usr/share/doc/local-php/etc-samples/php.ini /etc/php.ini
