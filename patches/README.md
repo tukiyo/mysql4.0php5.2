@@ -1,6 +1,6 @@
-# Portable Patch Collection (`php-5.2.17` / `mysql-4.0.30` / `openssl`)
+# Portable Patch Collection (`php-5.2.17` / `mysql-4.0.30` / `openssl` / `httpd-2.2.34`)
 
-このディレクトリは、**任意の Linux ディストリビューション（AlmaLinux / Rocky Linux / Oracle Linux / RHEL / Debian / Ubuntu 等）へそのままコピーして流用できる** ように、`PHP 5.2.17`・`MySQL 4.0.30`・`OpenSSL` 向けのパッチ群および適用ヘルパースクリプトをコンポーネント別に整理したものです。
+このディレクトリは、**任意の Linux ディストリビューション（AlmaLinux / Rocky Linux / Oracle Linux / RHEL / Debian / Ubuntu 等）へそのままコピーして流用できる** ように、`PHP 5.2.17`・`MySQL 4.0.30`・`OpenSSL`・`Apache HTTP Server 2.2.34` 向けのパッチ群および適用ヘルパースクリプトをコンポーネント別に整理したものです。
 
 ## ディレクトリ構成
 
@@ -39,14 +39,33 @@ patches/
 │   ├── mysql-4.0.30-y2106-uint32-timestamp.patch   # 2106 年対応 (-p1 --fuzz=0)
 │   └── optional/
 │       └── gen_lex_hash.cc.patch          # 一部環境向け互換パッチ (-p0)
-└── openssl/
-    ├── README.md                                          # OpenSSL 3.5.x / 1.1.1k / 1.0.x 使い分けガイド
-    ├── openssl-3.5-allow-expired-certificates.patch       # OpenSSL 3.5.x 隔離ビルド用パッチ (-p1)
-    ├── opt-openssl3-allow-expired.cnf                     # RHEL / AlmaLinux / AL 系 /opt/openssl-allow-expired/openssl.cnf
-    ├── opt-openssl3-generic-allow-expired.cnf             # Alpine Linux / アップストリーム OpenSSL 3.5.x 用 openssl.cnf
-    ├── openssl-1.1.1k-allow-expired-certificates.patch    # OpenSSL 1.1.1k 隔離ビルド用パッチ (-p1)
-    ├── opt-openssl111-allow-expired.cnf                   # AlmaLinux 8 /opt/openssl-allow-expired/openssl.cnf
-    └── php52-openssl3.cnf                                 # 任意ディストリで PHP 側 [php52_compat] を使う場合の設定（/etc/php52-openssl3.cnf）
+├── openssl/
+│   ├── README.md                                          # OpenSSL 3.5.x / 1.1.1k / 1.0.x 使い分けガイド
+│   ├── openssl-3.5-allow-expired-certificates.patch       # OpenSSL 3.5.x 隔離ビルド用パッチ (-p1)
+│   ├── opt-openssl3-allow-expired.cnf                     # RHEL / AlmaLinux / AL 系 /opt/openssl-allow-expired/openssl.cnf
+│   ├── opt-openssl3-generic-allow-expired.cnf             # Alpine Linux / アップストリーム OpenSSL 3.5.x 用 openssl.cnf
+│   ├── openssl-1.1.1k-allow-expired-certificates.patch    # OpenSSL 1.1.1k 隔離ビルド用パッチ (-p1)
+│   ├── opt-openssl111-allow-expired.cnf                   # AlmaLinux 8 /opt/openssl-allow-expired/openssl.cnf
+│   └── php52-openssl3.cnf                                 # 任意ディストリで PHP 側 [php52_compat] を使う場合の設定（/etc/php52-openssl3.cnf）
+└── httpd-2.2.34/
+    ├── README.md                                          # Apache 2.2.34-SecPatched パッチ詳細・CVE 一覧
+    ├── apply.sh                                           # 自動適用スクリプト（--dry-run 対応）
+    ├── openssl/
+    │   └── httpd-2.2.34-openssl111-3.patch                # OpenSSL 1.1.1k / 3.5.x 互換・TLS 1.2 上限設定 (-p1 --fuzz=0)
+    └── security/                                          # EOL 後セキュリティ修正 01〜12 & バージョン表記 (-p1 --fuzz=0)
+        ├── 01-httpd-2.2.34-cve-2017-9798-optionsbleed.patch
+        ├── 02-httpd-2.2.34-cve-2017-15715-filesmatch-newline.patch
+        ├── 03-httpd-2.2.34-cve-2017-15710-authnz-ldap-oob.patch
+        ├── 04-httpd-2.2.34-cve-2018-1312-auth-digest-nonce.patch
+        ├── 05-httpd-2.2.34-cve-2019-0220-merge-slashes.patch
+        ├── 06-httpd-2.2.34-cve-2019-10092-proxy-error-xss.patch
+        ├── 07-httpd-2.2.34-cve-2021-39275-escape-quotes-overflow.patch
+        ├── 08-httpd-2.2.34-cve-2022-22720-request-smuggling.patch
+        ├── 09-httpd-2.2.34-cve-2022-31813-proxy-xff-strip.patch
+        ├── 10-httpd-2.2.34-cve-2023-25690-proxy-crlf-smuggling.patch
+        ├── 11-httpd-2.2.34-cve-2024-38474-38475-38476-rewrite-proxy.patch
+        ├── 12-httpd-2.2.34-cve-2025-49812-ssl-disable-optional.patch
+        └── 99-httpd-2.2.34-secpatched-version.patch
 ```
 
 ## ディストリビューション別 選択早見表
@@ -68,6 +87,10 @@ tar jxf php-5.2.17.tar.bz2
 # 2. MySQL 4.0.30 (2106 年対応)
 tar zxf mysql-4.0.30.tar.gz
 /path/to/patches/mysql-4.0.30/apply.sh --src ./mysql-4.0.30
+
+# 3. Apache HTTP Server 2.2.34 (OpenSSL 1.1.1/3.x 対応 + EOL 後 CVE 修正)
+tar xjf httpd-2.2.34.tar.bz2
+/path/to/patches/httpd-2.2.34/apply.sh --src ./httpd-2.2.34
 ```
 
 ※ 各 `apply.sh` に `--dry-run` を付けると、ソースを変更せずに適用可否だけを事前確認できます。

@@ -1,0 +1,11 @@
+--- a/include/ap_release.h
++++ b/include/ap_release.h
+@@ -51,7 +51,7 @@
+ #if AP_SERVER_DEVBUILD_BOOLEAN
+ #define AP_SERVER_ADD_STRING          "-dev"
+ #else
+-#define AP_SERVER_ADD_STRING          ""
++#define AP_SERVER_ADD_STRING          "-SecPatched"
+ #endif
+ 
+ /* APR_STRINGIFY is defined here, and also in apr_general.h, so wrap it */

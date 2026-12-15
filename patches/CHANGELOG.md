@@ -1,4 +1,4 @@
-# Changelog — PHP 5.2.17-SecPatched (`5.2.17+sec202612`) & MySQL 4.0.30-Y2106-local
+# Changelog — PHP 5.2.17-SecPatched (`5.2.17+sec202612`), MySQL 4.0.30-Y2106-local & Apache HTTP Server 2.2.34-SecPatched
 
 ## PHP 5.2.17-SecPatched (`5.2.17+sec202612`)
 
@@ -39,3 +39,14 @@
 ## MySQL 4.0.30 Y2106 Extension (`opt-mysql4` / `mysql4.0.30-Y2106-local`)
 - **Server Version Branding**: Built with `--with-server-suffix=-Y2106-local` so `mysqld --version` and `SELECT VERSION()` report `4.0.30-Y2106-local`.
 - **Y2106 Unsigned 32-bit `TIMESTAMP`** (`patches/mysql-4.0.30/mysql-4.0.30-y2106-uint32-timestamp.patch`): Extended `TIMESTAMP_MAX_YEAR` (`2106`) and `TIMESTAMP_MAX_VALUE` (`4294967295UL` = `2106-02-07 06:28:15 UTC`), fixed signed `longget()` sign-extension in `Field_timestamp::get_timestamp()` and `Field_timestamp::get_date()`, and fixed 4-digit year formatting for years `2070–2106` in `val_int()` / `val_str()`. Preserves the existing 4-byte `HA_KEYTYPE_ULONG_INT` on-disk and index format.
+
+## Apache HTTP Server 2.2.34-SecPatched (`opt-httpd22` / `local-php-httpd22`)
+- **Isolated Packaging across 4 Distributions**:
+  - **AlmaLinux 10 (`secpatched/almalinux10-httpd22/`)**: `opt-httpd22-2.2.34-1.sec202612.el10.x86_64.rpm` + non-ZTS `local-php-httpd22-5.2.17-2.sec202612.el10.x86_64.rpm` (OpenSSL 3.5.x + static PCRE 8.45 + `opt-httpd22.service` + `opt-openssl-allow-expired` systemd drop-in).
+  - **Alpine Linux 3.25 (`secpatched/alpine-httpd22/`)**: `opt-httpd22-2.2.34-r1.apk` + non-ZTS `local-php-httpd22-5.2.17-r2.apk` (musl + OpenSSL 3.5.x + static PCRE 8.45 + OpenRC `/etc/init.d/opt-httpd22` + `opt-openssl-allow-expired` env example).
+  - **CentOS 6 (`secpatched/centos6-httpd22/`)**: `opt-httpd22-2.2.34-1.sec202612.el6.x86_64.rpm` + non-ZTS `local-php-httpd22-5.2.17-2.sec202612.el6.x86_64.rpm` (stock OpenSSL 1.0.1e + static PCRE 8.45 + SysV `/etc/init.d/opt-httpd22`, zero conflict with OS `httpd 2.2.15`, compatible with `files.centos6/allow_expired_certificates/openssl-1.0.1e-58/`).
+  - **CentOS 5.11 `i386` (`secpatched/centos5.i386-httpd22/`)**: `opt-httpd22-2.2.34-1.sec202612.i386.rpm` + non-ZTS `local-php-httpd22-5.2.17-2.sec202612.i386.rpm` (isolated bundled APR 1.5.2 / APR-util 1.5.4 via rpath + static PCRE 8.45 + stock OpenSSL 0.9.8e + SysV `/etc/init.d/opt-httpd22`, zero conflict with OS `httpd 2.2.3` / `apr 1.2.7`, compatible with `files.centos5/allow_expired_certificates/openssl-0.9.8e-40/`).
+- **OpenSSL 1.1.1 / 3.x Compatibility** (`patches/httpd-2.2.34/openssl/httpd-2.2.34-openssl111-3.patch`):
+  - Migrated `modules/ssl/*`, `support/ab.c`, and `configure` to OpenSSL 1.1.1 / 3.x opaque APIs (`TLS_server_method()`, `SSL_CTX_set_{min,max}_proto_version()`, `BIO_meth_new`, `X509_STORE_CTX_new`, `DH_set0_pqg`, appended `:!aNULL:!eNULL:!EXP` for `DEFAULT`/`PROFILE=SYSTEM` compatibility, etc.) while capping negotiation at TLS 1.2 (`SSL_OP_NO_TLSv1_3`) for full Apache 2.2 `SSLRequire` / renegotiation stability and structural immunity to TLS 1.3 CVEs.
+- **Post-EOL Security Backports (`patches/httpd-2.2.34/security/01..12,99`)**:
+  - `CVE-2017-9798` (Optionsbleed), `CVE-2017-15715` (`<FilesMatch>` trailing newline `PCRE_DOLLAR_ENDONLY`), `CVE-2017-15710` (`mod_authnz_ldap` OOB write), `CVE-2018-1312` (`mod_auth_digest` nonce secret), `CVE-2019-0220` (`ap_no2slash` before location/rewrite walk), `CVE-2019-10092` (`mod_proxy` error page XSS), `CVE-2021-39275` (`ap_escape_quotes` overflow), `CVE-2022-22720` (request smuggling keepalive close), `CVE-2022-31813` (`mod_proxy_http` `X-Forwarded-*` after hop-by-hop strip), `CVE-2023-25690` / `CVE-2020-1927` / `CVE-2019-10098` (proxy/rewrite CRLF smuggling & open redirect), `CVE-2024-38474` / `CVE-2024-38475` / `CVE-2024-38476` / `CVE-2024-39573` (`mod_rewrite` / `mod_proxy` query split, `prefix_stat` DocumentRoot bypass, untrusted `proxy:` SSRF, backend `Content-Type` handler injection), `CVE-2025-49812` (`SSLEngine Optional` disabled), and `Apache/2.2.34-SecPatched` version string.

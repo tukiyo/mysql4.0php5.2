@@ -1,0 +1,934 @@
+--- a/acinclude.m4
++++ b/acinclude.m4
+@@ -453,7 +453,7 @@
+   liberrors=""
+   if test "$ap_ssltk_type" = "openssl"; then
+     AC_CHECK_HEADERS([openssl/engine.h])
+-    AC_CHECK_FUNCS([SSLeay_version SSL_CTX_new], [], [liberrors="yes"])
++    AC_CHECK_FUNCS([SSL_CTX_new], [], [liberrors="yes"])
+     AC_CHECK_FUNCS([ENGINE_init ENGINE_load_builtin_engines])
+   else
+     AC_CHECK_FUNCS([SSLC_library_version SSL_CTX_new], [], [liberrors="yes"])
+--- a/configure
++++ b/configure
+@@ -13889,7 +13889,7 @@
+ 
+ done
+ 
+-    for ac_func in SSLeay_version SSL_CTX_new
++    for ac_func in SSL_CTX_new
+ do :
+   as_ac_var=`$as_echo "ac_cv_func_$ac_func" | $as_tr_sh`
+ ac_fn_c_check_func "$LINENO" "$ac_func" "$as_ac_var"
+--- a/modules/ssl/ssl_toolkit_compat.h
++++ b/modules/ssl/ssl_toolkit_compat.h
+@@ -47,8 +47,12 @@
+ /** Avoid tripping over an engine build installed globally and detected
+  * when the user points at an explicit non-engine flavor of OpenSSL
+  */
+-#if defined(HAVE_OPENSSL_ENGINE_H) && defined(HAVE_ENGINE_INIT)
++#if defined(HAVE_OPENSSL_ENGINE_H) && defined(HAVE_ENGINE_INIT) && (OPENSSL_VERSION_NUMBER < 0x30000000L)
+ #include <openssl/engine.h>
++#elif OPENSSL_VERSION_NUMBER >= 0x30000000L
++#undef HAVE_OPENSSL_ENGINE_H
++#undef HAVE_ENGINE_INIT
++#undef HAVE_ENGINE_LOAD_BUILTIN_ENGINES
+ #endif
+ 
+ /**
+@@ -57,6 +61,57 @@
+  * using the same sames as the sslc functions
+  */
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++static inline const ASN1_OBJECT *modssl_X509_get_key_algorithm(X509 *xs)
++{
++    X509_ALGOR *alg = NULL;
++    X509_PUBKEY *pub = X509_get_X509_PUBKEY(xs);
++    if (pub && X509_PUBKEY_get0_param(NULL, NULL, NULL, &alg, pub) && alg) {
++        const ASN1_OBJECT *oid = NULL;
++        X509_ALGOR_get0(&oid, NULL, NULL, alg);
++        return oid;
++    }
++    return NULL;
++}
++static inline const ASN1_OBJECT *modssl_X509_get_sig_algorithm(X509 *xs)
++{
++    const X509_ALGOR *alg = X509_get0_tbs_sigalg(xs);
++    if (alg) {
++        const ASN1_OBJECT *oid = NULL;
++        X509_ALGOR_get0(&oid, NULL, NULL, alg);
++        return oid;
++    }
++    return NULL;
++}
++static inline unsigned int modssl_SSL_SESSION_get_id_len(const SSL_SESSION *s)
++{
++    unsigned int len = 0;
++    SSL_SESSION_get_id(s, &len);
++    return len;
++}
++#define EVP_PKEY_key_type(k)              (EVP_PKEY_base_id(k))
++#define X509_REVOKED_get_serialNumber(xs) ((ASN1_INTEGER *)X509_REVOKED_get0_serialNumber(xs))
++#define X509_get_signature_algorithm(xs)  ((ASN1_OBJECT *)modssl_X509_get_sig_algorithm(xs))
++#define X509_get_key_algorithm(xs)        ((ASN1_OBJECT *)modssl_X509_get_key_algorithm(xs))
++#define X509_NAME_ENTRY_get_data_ptr(xs)  ((unsigned char *)ASN1_STRING_get0_data(X509_NAME_ENTRY_get_data(xs)))
++#define X509_NAME_ENTRY_get_data_len(xs)  (ASN1_STRING_length(X509_NAME_ENTRY_get_data(xs)))
++#define SSL_CIPHER_get_valid(s)           (1)
++#define SSL_SESSION_get_session_id(s)     ((unsigned char *)SSL_SESSION_get_id((s), NULL))
++#define SSL_SESSION_get_session_id_length(s) (modssl_SSL_SESSION_get_id_len(s))
++#ifndef SSL_ST_OK
++#define SSL_ST_OK TLS_ST_OK
++#endif
++#ifndef SSL3_ST_SR_CLNT_HELLO_A
++#define SSL3_ST_SR_CLNT_HELLO_A TLS_ST_SR_CLNT_HELLO
++#endif
++#ifndef SSL23_ST_SR_CLNT_HELLO_A
++#define SSL23_ST_SR_CLNT_HELLO_A TLS_ST_SR_CLNT_HELLO
++#endif
++#define SSL_set_state(ssl,val)            SSL_set_accept_state(ssl)
++#ifndef BIO_s_file_internal
++#define BIO_s_file_internal BIO_s_file
++#endif
++#else
+ #define EVP_PKEY_key_type(k)              (EVP_PKEY_type(k->type))
+ 
+ #define X509_NAME_get_entries(xs)         (xs->entries)
+@@ -85,6 +140,7 @@
+ #endif
+ 
+ #define SSL_set_state(ssl,val) (ssl)->state = val
++#endif
+ 
+ #define MODSSL_BIO_CB_ARG_TYPE const char
+ #define MODSSL_CRYPTO_CB_ARG_TYPE const char
+@@ -137,6 +193,10 @@
+ 
+ #define modssl_free OPENSSL_free
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++#define EVP_PKEY_reference_inc(pkey) EVP_PKEY_up_ref(pkey)
++#define X509_reference_inc(cert)     X509_up_ref(cert)
++#else
+ #define EVP_PKEY_reference_inc(pkey) \
+    CRYPTO_add(&((pkey)->references), +1, CRYPTO_LOCK_X509_PKEY)
+ 
+@@ -144,6 +204,7 @@
+    CRYPTO_add(&((cert)->references), +1, CRYPTO_LOCK_X509)
+ 
+ #define HAVE_SSL_RAND_EGD /* since 9.5.1 */
++#endif
+ 
+ #define HAVE_SSL_X509V3_EXT_d2i
+ 
+--- a/modules/ssl/ssl_util_ssl.h
++++ b/modules/ssl/ssl_util_ssl.h
+@@ -43,7 +43,11 @@
+ #define SSL_LIBRARY_VERSION OPENSSL_VERSION_NUMBER
+ #define SSL_LIBRARY_NAME    "OpenSSL"
+ #define SSL_LIBRARY_TEXT    OPENSSL_VERSION_TEXT
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++#define SSL_LIBRARY_DYNTEXT OpenSSL_version(OPENSSL_VERSION)
++#else
+ #define SSL_LIBRARY_DYNTEXT SSLeay_version(SSLEAY_VERSION)
++#endif
+ #elif defined(SSLC_VERSION_NUMBER)
+ #define SSL_LIBRARY_VERSION SSLC_VERSION_NUMBER
+ #define SSL_LIBRARY_NAME    "SSL-C"
+--- a/modules/ssl/mod_ssl.c
++++ b/modules/ssl/mod_ssl.c
+@@ -267,12 +267,14 @@
+     CONF_modules_unload(1);
+ #endif
+ #endif
++#if OPENSSL_VERSION_NUMBER < 0x10100000L
+     /* Corresponds to SSL_library_init: */
+     EVP_cleanup();
+ #if HAVE_ENGINE_LOAD_BUILTIN_ENGINES
+     ENGINE_cleanup();
+ #endif
+     ERR_remove_state(0);
++#endif
+ 
+     /* Don't call ERR_free_strings here; ERR_load_*_strings only
+      * actually load the error strings once per process due to static
+@@ -299,6 +301,9 @@
+     /* We must register the library in full, to ensure our configuration
+      * code can successfully test the SSL environment.
+      */
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS | OPENSSL_INIT_LOAD_CRYPTO_STRINGS | OPENSSL_INIT_LOAD_CONFIG, NULL);
++#else
+     CRYPTO_malloc_init();
+ #ifdef HAVE_OPENSSL
+     ERR_load_crypto_strings();
+@@ -314,6 +319,7 @@
+     OPENSSL_load_builtin_modules();
+ #endif
+ #endif
++#endif
+ 
+     /*
+      * Let us cleanup the ssl library when the module is unloaded
+--- a/modules/ssl/ssl_util.c
++++ b/modules/ssl/ssl_util.c
+@@ -447,8 +447,10 @@
+ 
+ static apr_status_t ssl_util_thread_cleanup(void *data)
+ {
++#if OPENSSL_VERSION_NUMBER < 0x10100000L
+     CRYPTO_set_locking_callback(NULL);
+     CRYPTO_set_id_callback(NULL);
++#endif
+     
+     CRYPTO_set_dynlock_create_callback(NULL);
+     CRYPTO_set_dynlock_lock_callback(NULL);
+@@ -463,6 +465,10 @@
+ 
+ void ssl_util_thread_setup(apr_pool_t *p)
+ {
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    (void)p;
++    return;
++#else
+     int i;
+ 
+     lock_num_locks = CRYPTO_num_locks();
+@@ -486,5 +492,6 @@
+ 
+     apr_pool_cleanup_register(p, NULL, ssl_util_thread_cleanup,
+                                        apr_pool_cleanup_null);
++#endif
+ }
+ #endif
+--- a/modules/ssl/ssl_engine_init.c
++++ b/modules/ssl/ssl_engine_init.c
+@@ -251,9 +251,11 @@
+             ssl_die();
+         }
+ 
++#ifdef ENGINE_CTRL_CHIL_SET_FORKCHECK
+         if (strEQ(mc->szCryptoDevice, "chil")) {
+             ENGINE_ctrl(e, ENGINE_CTRL_CHIL_SET_FORKCHECK, 1, 0, 0);
+         }
++#endif
+ 
+         if (!ENGINE_set_default(e, ENGINE_METHOD_ALL)) {
+             ap_log_error(APLOG_MARK, APLOG_ERR, 0, s,
+@@ -368,6 +370,35 @@
+     ap_log_error(APLOG_MARK, APLOG_DEBUG, 0, s,
+                  "Creating new SSL context (protocols: %s)", cp);
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    method = mctx->pkp ? TLS_client_method() : TLS_server_method();
++    ctx = SSL_CTX_new(method);
++    mctx->ssl_ctx = ctx;
++    SSL_CTX_set_options(ctx, SSL_OP_ALL);
++    {
++        int min_proto = 0, max_proto = 0;
++        if (protocol & SSL_PROTOCOL_TLSV1) {
++            if (!min_proto) min_proto = TLS1_VERSION;
++            max_proto = TLS1_VERSION;
++        }
++#ifdef HAVE_TLSV1_X
++        if (protocol & SSL_PROTOCOL_TLSV1_1) {
++            if (!min_proto) min_proto = TLS1_1_VERSION;
++            max_proto = TLS1_1_VERSION;
++        }
++        if (protocol & SSL_PROTOCOL_TLSV1_2) {
++            if (!min_proto) min_proto = TLS1_2_VERSION;
++            max_proto = TLS1_2_VERSION;
++        }
++#endif
++        if (min_proto) {
++            SSL_CTX_set_min_proto_version(ctx, min_proto);
++        }
++        if (max_proto) {
++            SSL_CTX_set_max_proto_version(ctx, max_proto);
++        }
++    }
++#else
+ #ifndef OPENSSL_NO_SSL2
+     if (protocol == SSL_PROTOCOL_SSLV2) {
+         method = mctx->pkp ?
+@@ -413,6 +444,7 @@
+     mctx->ssl_ctx = ctx;
+ 
+     SSL_CTX_set_options(ctx, SSL_OP_ALL);
++#endif
+ 
+ #ifndef OPENSSL_NO_SSL2
+     if (!(protocol & SSL_PROTOCOL_SSLV2)) {
+@@ -490,6 +522,12 @@
+      * so that an acceptable cipher suite can be negotiated.
+      */
+     SSL_CTX_set_options(ctx, SSL_OP_NO_SESSION_RESUMPTION_ON_RENEGOTIATION);
++#endif
++#ifdef SSL_OP_NO_TLSv1_3
++    /* Apache 2.2 mod_ssl does not implement TLS 1.3 PHA / per-dir renegotiation;
++     * cap protocol negotiation at TLS 1.2 for full Apache 2.2 SSLRequire &
++     * SSLVerifyClient compatibility (also mitigates CVE-2025-23048). */
++    SSL_CTX_set_options(ctx, SSL_OP_NO_TLSv1_3);
+ #endif
+ }
+ 
+@@ -629,8 +667,13 @@
+      *  earlier versions.
+      */
+     suite = mctx->auth.cipher_suite ? mctx->auth.cipher_suite :
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++            apr_pstrcat(ptemp, SSL_DEFAULT_CIPHER_LIST,
++                        ":!aNULL:!eNULL:!EXP", NULL);
++#else
+             apr_pstrcat(ptemp, "!aNULL:!eNULL:!EXP:", SSL_DEFAULT_CIPHER_LIST,
+                         NULL);
++#endif
+ 
+     ap_log_error(APLOG_MARK, APLOG_DEBUG, 0, s,
+                  "Configuring permitted SSL ciphers [%s]",
+@@ -989,7 +1032,12 @@
+         SSL_CTX_set_tmp_dh(mctx->ssl_ctx, dhparams);
+         ap_log_error(APLOG_MARK, APLOG_DEBUG, 0, s,
+                      "Custom DH parameters (%d bits) for %s loaded from %s",
+-                     BN_num_bits(dhparams->p), vhost_id,
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++                     DH_bits(dhparams),
++#else
++                     BN_num_bits(dhparams->p),
++#endif
++                     vhost_id,
+                      mctx->pks->cert_files[0]);
+         DH_free(dhparams);
+     }
+--- a/modules/ssl/ssl_engine_config.c
++++ b/modules/ssl/ssl_engine_config.c
+@@ -699,7 +699,11 @@
+     SSLDirConfigRec *dc = (SSLDirConfigRec *)dcfg;
+ 
+     /* always disable null and export ciphers */
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    arg = apr_pstrcat(cmd->pool, arg, ":!aNULL:!eNULL:!EXP", NULL);
++#else
+     arg = apr_pstrcat(cmd->pool, "!aNULL:!eNULL:!EXP:", arg, NULL);
++#endif
+ 
+     if (cmd->path) {
+         dc->szCipherSuite = arg;
+@@ -1443,7 +1447,11 @@
+     SSLSrvConfigRec *sc = mySrvConfig(cmd->server);
+ 
+     /* always disable null and export ciphers */
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    arg = apr_pstrcat(cmd->pool, arg, ":!aNULL:!eNULL:!EXP", NULL);
++#else
+     arg = apr_pstrcat(cmd->pool, "!aNULL:!eNULL:!EXP:", arg, NULL);
++#endif
+ 
+     sc->proxy->auth.cipher_suite = arg;
+ 
+--- a/modules/ssl/ssl_engine_io.c
++++ b/modules/ssl/ssl_engine_io.c
+@@ -130,9 +130,17 @@
+     return outctx;
+ }
+ 
++#if OPENSSL_VERSION_NUMBER < 0x10100000L
++#define BIO_get_data(b) ((b)->ptr)
++#define BIO_set_data(b, v) ((b)->ptr = (v))
++#define BIO_set_init(b, v) ((b)->init = (v))
++#define BIO_get_shutdown(b) ((b)->shutdown)
++#define BIO_set_shutdown(b, v) ((b)->shutdown = (v))
++#endif
++
+ static int bio_filter_out_flush(BIO *bio)
+ {
+-    bio_filter_out_ctx_t *outctx = (bio_filter_out_ctx_t *)(bio->ptr);
++    bio_filter_out_ctx_t *outctx = (bio_filter_out_ctx_t *)BIO_get_data(bio);
+     apr_bucket *e;
+ 
+     if (!(outctx->blen || outctx->length)) {
+@@ -165,10 +173,12 @@
+ 
+ static int bio_filter_create(BIO *bio)
+ {
+-    bio->shutdown = 1;
+-    bio->init = 1;
++    BIO_set_shutdown(bio, 1);
++    BIO_set_init(bio, 1);
++#if OPENSSL_VERSION_NUMBER < 0x10100000L
+     bio->num = -1;
+-    bio->ptr = NULL;
++#endif
++    BIO_set_data(bio, NULL);
+ 
+     return 1;
+ }
+@@ -193,7 +203,7 @@
+ 
+ static int bio_filter_out_write(BIO *bio, const char *in, int inl)
+ {
+-    bio_filter_out_ctx_t *outctx = (bio_filter_out_ctx_t *)(bio->ptr);
++    bio_filter_out_ctx_t *outctx = (bio_filter_out_ctx_t *)BIO_get_data(bio);
+     
+     /* Abort early if the client has initiated a renegotiation. */
+     if (outctx->filter_ctx->config->reneg_state == RENEG_ABORT) {
+@@ -243,7 +253,7 @@
+     long ret = 1;
+     char **pptr;
+ 
+-    bio_filter_out_ctx_t *outctx = (bio_filter_out_ctx_t *)(bio->ptr);
++    bio_filter_out_ctx_t *outctx = (bio_filter_out_ctx_t *)BIO_get_data(bio);
+ 
+     switch (cmd) {
+       case BIO_CTRL_RESET:
+@@ -263,10 +273,10 @@
+         }
+         break;
+       case BIO_CTRL_GET_CLOSE:
+-        ret = (long)bio->shutdown;
++        ret = (long)BIO_get_shutdown(bio);
+         break;
+       case BIO_CTRL_SET_CLOSE:
+-        bio->shutdown = (int)num;
++        BIO_set_shutdown(bio, (int)num);
+         break;
+       case BIO_CTRL_WPENDING:
+         ret = 0L;
+@@ -306,6 +316,23 @@
+     return -1;
+ }
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++static BIO_METHOD *bio_filter_out_method = NULL;
++static BIO_METHOD *bio_filter_get_out_method(void)
++{
++    if (!bio_filter_out_method) {
++        bio_filter_out_method = BIO_meth_new(BIO_TYPE_MEM, "APR output filter");
++        BIO_meth_set_write(bio_filter_out_method, bio_filter_out_write);
++        BIO_meth_set_read(bio_filter_out_method, bio_filter_out_read);
++        BIO_meth_set_puts(bio_filter_out_method, bio_filter_out_puts);
++        BIO_meth_set_gets(bio_filter_out_method, bio_filter_out_gets);
++        BIO_meth_set_ctrl(bio_filter_out_method, bio_filter_out_ctrl);
++        BIO_meth_set_create(bio_filter_out_method, bio_filter_create);
++        BIO_meth_set_destroy(bio_filter_out_method, bio_filter_destroy);
++    }
++    return bio_filter_out_method;
++}
++#else
+ static BIO_METHOD bio_filter_out_method = {
+     BIO_TYPE_MEM,
+     "APR output filter",
+@@ -320,6 +347,8 @@
+     NULL /* sslc does not have the callback_ctrl field */
+ #endif
+ };
++static BIO_METHOD *bio_filter_get_out_method(void) { return &bio_filter_out_method; }
++#endif
+ 
+ typedef struct {
+     int length;
+@@ -470,7 +499,7 @@
+ static int bio_filter_in_read(BIO *bio, char *in, int inlen)
+ {
+     apr_size_t inl = inlen;
+-    bio_filter_in_ctx_t *inctx = (bio_filter_in_ctx_t *)(bio->ptr);
++    bio_filter_in_ctx_t *inctx = (bio_filter_in_ctx_t *)BIO_get_data(bio);
+     apr_read_type_e block = inctx->block;
+ 
+     inctx->rc = APR_SUCCESS;
+@@ -495,7 +524,7 @@
+      * unconditionally should be minimal.
+      */
+     if (bio_filter_out_flush(inctx->bio_out) < 0) {
+-        bio_filter_out_ctx_t *outctx = inctx->bio_out->ptr;
++        bio_filter_out_ctx_t *outctx = (bio_filter_out_ctx_t *)BIO_get_data(inctx->bio_out);
+         inctx->rc = outctx->rc;
+         return -1;
+     }
+@@ -560,6 +589,19 @@
+ }
+ 
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++static BIO_METHOD *bio_filter_in_method = NULL;
++static BIO_METHOD *bio_filter_get_in_method(void)
++{
++    if (!bio_filter_in_method) {
++        bio_filter_in_method = BIO_meth_new(BIO_TYPE_MEM, "APR input filter");
++        BIO_meth_set_read(bio_filter_in_method, bio_filter_in_read);
++        BIO_meth_set_create(bio_filter_in_method, bio_filter_create);
++        BIO_meth_set_destroy(bio_filter_in_method, bio_filter_destroy);
++    }
++    return bio_filter_in_method;
++}
++#else
+ static BIO_METHOD bio_filter_in_method = {
+     BIO_TYPE_MEM,
+     "APR input filter",
+@@ -574,6 +616,8 @@
+     NULL /* sslc does not have the callback_ctrl field */
+ #endif
+ };
++static BIO_METHOD *bio_filter_get_in_method(void) { return &bio_filter_in_method; }
++#endif
+ 
+ 
+ static apr_status_t ssl_io_input_read(bio_filter_in_ctx_t *inctx,
+@@ -797,7 +841,7 @@
+         return APR_EGENERAL;
+     }
+ 
+-    outctx = (bio_filter_out_ctx_t *)filter_ctx->pbioWrite->ptr;
++    outctx = (bio_filter_out_ctx_t *)BIO_get_data(filter_ctx->pbioWrite);
+     res = SSL_write(filter_ctx->pssl, (unsigned char *)data, len);
+ 
+     if (res < 0) {
+@@ -1156,9 +1200,9 @@
+ 
+     if ((n = SSL_accept(filter_ctx->pssl)) <= 0) {
+         bio_filter_in_ctx_t *inctx = (bio_filter_in_ctx_t *)
+-                                     (filter_ctx->pbioRead->ptr);
++                                     BIO_get_data(filter_ctx->pbioRead);
+         bio_filter_out_ctx_t *outctx = (bio_filter_out_ctx_t *)
+-                                       (filter_ctx->pbioWrite->ptr);
++                                       BIO_get_data(filter_ctx->pbioWrite);
+         apr_status_t rc = inctx->rc ? inctx->rc : outctx->rc ;
+         ssl_err = SSL_get_error(filter_ctx->pssl, n);
+ 
+@@ -1476,8 +1520,8 @@
+         return ap_pass_brigade(f->next, bb);
+     }
+ 
+-    inctx = (bio_filter_in_ctx_t *)filter_ctx->pbioRead->ptr;
+-    outctx = (bio_filter_out_ctx_t *)filter_ctx->pbioWrite->ptr;
++    inctx = (bio_filter_in_ctx_t *)BIO_get_data(filter_ctx->pbioRead);
++    outctx = (bio_filter_out_ctx_t *)BIO_get_data(filter_ctx->pbioWrite);
+ 
+     /* When we are the writer, we must initialize the inctx
+      * mode so that we block for any required ssl input, because
+@@ -1785,8 +1829,8 @@
+ 
+     filter_ctx->pInputFilter = ap_add_input_filter(ssl_io_filter, inctx, NULL, c);
+ 
+-    filter_ctx->pbioRead = BIO_new(&bio_filter_in_method);
+-    filter_ctx->pbioRead->ptr = (void *)inctx;
++    filter_ctx->pbioRead = BIO_new(bio_filter_get_in_method());
++    BIO_set_data(filter_ctx->pbioRead, (void *)inctx);
+ 
+     inctx->ssl = ssl;
+     inctx->bio_out = filter_ctx->pbioWrite;
+@@ -1812,8 +1856,8 @@
+     filter_ctx->pOutputFilter   = ap_add_output_filter(ssl_io_filter,
+                                                    filter_ctx, NULL, c);
+ 
+-    filter_ctx->pbioWrite       = BIO_new(&bio_filter_out_method);
+-    filter_ctx->pbioWrite->ptr  = (void *)bio_filter_out_ctx_new(filter_ctx, c);
++    filter_ctx->pbioWrite       = BIO_new(bio_filter_get_out_method());
++    BIO_set_data(filter_ctx->pbioWrite, (void *)bio_filter_out_ctx_new(filter_ctx, c));
+ 
+     /* We insert a clogging input filter. Let the core know. */
+     c->clogging_input_filters = 1;
+--- a/modules/ssl/ssl_engine_kernel.c
++++ b/modules/ssl/ssl_engine_kernel.c
+@@ -233,7 +233,7 @@
+     X509 *cert;
+     X509 *peercert;
+     X509_STORE *cert_store = NULL;
+-    X509_STORE_CTX cert_store_ctx;
++    X509_STORE_CTX *cert_store_ctx = NULL;
+     STACK_OF(SSL_CIPHER) *cipher_list_old = NULL, *cipher_list = NULL;
+     const SSL_CIPHER *cipher = NULL;
+     int depth, verify_old, verify, n;
+@@ -705,25 +705,29 @@
+                 cert = sk_X509_value(cert_stack, 0);
+             }
+ 
+-            X509_STORE_CTX_init(&cert_store_ctx, cert_store, cert, cert_stack);
++            cert_store_ctx = X509_STORE_CTX_new();
++            if (!cert_store_ctx) {
++                return HTTP_INTERNAL_SERVER_ERROR;
++            }
++            X509_STORE_CTX_init(cert_store_ctx, cert_store, cert, cert_stack);
+             depth = SSL_get_verify_depth(ssl);
+ 
+             if (depth >= 0) {
+-                X509_STORE_CTX_set_depth(&cert_store_ctx, depth);
++                X509_STORE_CTX_set_depth(cert_store_ctx, depth);
+             }
+ 
+-            X509_STORE_CTX_set_ex_data(&cert_store_ctx,
++            X509_STORE_CTX_set_ex_data(cert_store_ctx,
+                                        SSL_get_ex_data_X509_STORE_CTX_idx(),
+                                        (char *)ssl);
+ 
+-            if (!modssl_X509_verify_cert(&cert_store_ctx)) {
++            if (!modssl_X509_verify_cert(cert_store_ctx)) {
+                 ap_log_rerror(APLOG_MARK, APLOG_ERR, 0, r,
+                               "Re-negotiation verification step failed");
+                 ssl_log_ssl_error(APLOG_MARK, APLOG_ERR, r->server);
+             }
+ 
+-            SSL_set_verify_result(ssl, cert_store_ctx.error);
+-            X509_STORE_CTX_cleanup(&cert_store_ctx);
++            SSL_set_verify_result(ssl, X509_STORE_CTX_get_error(cert_store_ctx));
++            X509_STORE_CTX_free(cert_store_ctx);
+ 
+             if (cert_stack != SSL_get_peer_cert_chain(ssl)) {
+                 /* we created this ourselves, so free it */
+@@ -1209,7 +1213,7 @@
+     SSL_set_current_cert(ssl, SSL_CERT_SET_SERVER);
+ #endif
+     pkey = SSL_get_privatekey(ssl);
+-    type = pkey ? EVP_PKEY_type(pkey->type) : EVP_PKEY_NONE;
++    type = pkey ? EVP_PKEY_key_type(pkey) : EVP_PKEY_NONE;
+ 
+     /*
+      * OpenSSL will call us with either keylen == 512 or keylen == 1024
+@@ -1371,7 +1375,7 @@
+     SSLSrvConfigRec *sc = mySrvConfig(s);
+     SSLConnRec *sslconn = myConnConfig(c);
+     modssl_ctx_t *mctx  = myCtxConfig(sslconn, sc);
+-    X509_OBJECT obj;
++    X509_OBJECT *obj = NULL;
+     X509_NAME *subject, *issuer;
+     X509 *cert;
+     X509_CRL *crl;
+@@ -1428,10 +1432,17 @@
+      * Try to retrieve a CRL corresponding to the _subject_ of
+      * the current certificate in order to verify it's integrity.
+      */
+-    memset((char *)&obj, 0, sizeof(obj));
++    obj = X509_OBJECT_new();
++    if (!obj) {
++        return FALSE;
++    }
+     rc = SSL_X509_STORE_lookup(mctx->crl,
+-                               X509_LU_CRL, subject, &obj);
+-    crl = obj.data.crl;
++                               X509_LU_CRL, subject, obj);
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    crl = (rc > 0) ? X509_OBJECT_get0_X509_CRL(obj) : NULL;
++#else
++    crl = (rc > 0) ? obj->data.crl : NULL;
++#endif
+ 
+     if ((rc > 0) && crl) {
+         /*
+@@ -1474,7 +1485,7 @@
+                          "Invalid signature on CRL");
+ 
+             X509_STORE_CTX_set_error(ctx, X509_V_ERR_CRL_SIGNATURE_FAILURE);
+-            X509_OBJECT_free_contents(&obj);
++            X509_OBJECT_free(obj);
+             return FALSE;
+         }
+ 
+@@ -1489,7 +1500,7 @@
+ 
+             X509_STORE_CTX_set_error(ctx,
+                                      X509_V_ERR_ERROR_IN_CRL_NEXT_UPDATE_FIELD);
+-            X509_OBJECT_free_contents(&obj);
++            X509_OBJECT_free(obj);
+ 
+             return FALSE;
+         }
+@@ -1500,23 +1511,30 @@
+                          "revoking all certificates until you get updated CRL");
+ 
+             X509_STORE_CTX_set_error(ctx, X509_V_ERR_CRL_HAS_EXPIRED);
+-            X509_OBJECT_free_contents(&obj);
++            X509_OBJECT_free(obj);
+ 
+             return FALSE;
+         }
+ 
+-        X509_OBJECT_free_contents(&obj);
+     }
++    X509_OBJECT_free(obj);
+ 
+     /*
+      * Try to retrieve a CRL corresponding to the _issuer_ of
+      * the current certificate in order to check for revocation.
+      */
+-    memset((char *)&obj, 0, sizeof(obj));
++    obj = X509_OBJECT_new();
++    if (!obj) {
++        return FALSE;
++    }
+     rc = SSL_X509_STORE_lookup(mctx->crl,
+-                               X509_LU_CRL, issuer, &obj);
++                               X509_LU_CRL, issuer, obj);
+ 
+-    crl = obj.data.crl;
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    crl = (rc > 0) ? X509_OBJECT_get0_X509_CRL(obj) : NULL;
++#else
++    crl = (rc > 0) ? obj->data.crl : NULL;
++#endif
+     if ((rc > 0) && crl) {
+         /*
+          * Check if the current certificate is revoked by this CRL
+@@ -1542,14 +1560,13 @@
+                 }
+ 
+                 X509_STORE_CTX_set_error(ctx, X509_V_ERR_CERT_REVOKED);
+-                X509_OBJECT_free_contents(&obj);
++                X509_OBJECT_free(obj);
+ 
+                 return FALSE;
+             }
+         }
+-
+-        X509_OBJECT_free_contents(&obj);
+     }
++    X509_OBJECT_free(obj);
+ 
+     return ok;
+ }
+@@ -2045,7 +2062,7 @@
+          * so we need to duplicate a few additional settings
+          * from the ctx by hand
+          */
+-        SSL_set_options(ssl, SSL_CTX_get_options(ssl->ctx));
++        SSL_set_options(ssl, SSL_CTX_get_options(SSL_get_SSL_CTX(ssl)));
+         if ((SSL_get_verify_mode(ssl) == SSL_VERIFY_NONE) ||
+             (SSL_num_renegotiations(ssl) == 0)) {
+            /*
+@@ -2055,8 +2072,8 @@
+             * Otherwise, we would possibly reset a per-directory
+             * configuration which was put into effect by ssl_hook_Access.
+             */
+-            SSL_set_verify(ssl, SSL_CTX_get_verify_mode(ssl->ctx),
+-                           SSL_CTX_get_verify_callback(ssl->ctx));
++            SSL_set_verify(ssl, SSL_CTX_get_verify_mode(SSL_get_SSL_CTX(ssl)),
++                           SSL_CTX_get_verify_callback(SSL_get_SSL_CTX(ssl)));
+         }
+ 
+         /*
+--- a/modules/ssl/ssl_engine_vars.c
++++ b/modules/ssl/ssl_engine_vars.c
+@@ -458,11 +458,16 @@
+     for (i = 0; ssl_var_lookup_ssl_cert_dn_rec[i].name != NULL; i++) {
+         if (strEQn(var, ssl_var_lookup_ssl_cert_dn_rec[i].name, varlen)
+             && strlen(ssl_var_lookup_ssl_cert_dn_rec[i].name) == varlen) {
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++            for (j = 0; j < X509_NAME_entry_count(xsname); j++) {
++                xsne = X509_NAME_get_entry(xsname, j);
++#else
+             for (j = 0; j < sk_X509_NAME_ENTRY_num((STACK_OF(X509_NAME_ENTRY) *)
+                                                  X509_NAME_get_entries(xsname));
+                  j++) {
+                 xsne = sk_X509_NAME_ENTRY_value((STACK_OF(X509_NAME_ENTRY) *)
+                                              X509_NAME_get_entries(xsname), j);
++#endif
+ 
+                 n =OBJ_obj2nid((ASN1_OBJECT *)X509_NAME_ENTRY_get_object(xsne));
+ 
+@@ -688,7 +693,9 @@
+ static void extract_dn(apr_table_t *t, apr_hash_t *nids, const char *pfx, 
+                        X509_NAME *xn, apr_pool_t *p)
+ {
++#if OPENSSL_VERSION_NUMBER < 0x10100000L
+     STACK_OF(X509_NAME_ENTRY) *ents = X509_NAME_get_entries(xn);
++#endif
+     X509_NAME_ENTRY *xsne;
+     apr_hash_t *count;
+     int i, nid;
+@@ -698,10 +705,17 @@
+     count = apr_hash_make(p);
+ 
+     /* For each RDN... */
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    for (i = 0; i < X509_NAME_entry_count(xn); i++) {
++         const char *tag;
++
++         xsne = X509_NAME_get_entry(xn, i);
++#else
+     for (i = 0; i < sk_X509_NAME_ENTRY_num(ents); i++) {
+          const char *tag;
+ 
+          xsne = sk_X509_NAME_ENTRY_value(ents, i);
++#endif
+ 
+          /* Retrieve the nid, and check whether this is one of the nids
+           * which are to be extracted. */
+@@ -804,7 +818,11 @@
+     for (j = 0; j < count; j++) {
+         X509_EXTENSION *ext = X509_get_ext(xs, j);
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++        if (OBJ_cmp(X509_EXTENSION_get_object(ext), oid) == 0) {
++#else
+         if (OBJ_cmp(ext->object, oid) == 0) {
++#endif
+             BIO *bio = BIO_new(BIO_s_mem());
+ 
+             if (X509V3_EXT_print(bio, ext, 0, 0) == 1) {
+@@ -832,7 +850,17 @@
+ {
+     char *result = "NULL";
+ #ifdef OPENSSL_VERSION_NUMBER
+-#if (OPENSSL_VERSION_NUMBER >= 0x00908000)
++#if (OPENSSL_VERSION_NUMBER >= 0x10100000L)
++#ifndef OPENSSL_NO_COMP
++    const COMP_METHOD *comp = SSL_get_current_compression(ssl);
++    if (comp) {
++        const char *cname = SSL_COMP_get_name(comp);
++        if (cname) {
++            return (char *)cname;
++        }
++    }
++#endif
++#elif (OPENSSL_VERSION_NUMBER >= 0x00908000)
+     SSL_SESSION *pSession = SSL_get_session(ssl);
+ 
+     if (pSession) {
+--- a/modules/ssl/ssl_expr_eval.c
++++ b/modules/ssl/ssl_expr_eval.c
+@@ -230,7 +230,11 @@
+     for (j = 0; j < count; j++) {
+         X509_EXTENSION *ext = X509_get_ext(xs, j);
+ 
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++        if (OBJ_cmp(X509_EXTENSION_get_object(ext), oid) == 0) {
++#else
+         if (OBJ_cmp(ext->object, oid) == 0) {
++#endif
+             BIO *bio = BIO_new(BIO_s_mem());
+ 
+             if (X509V3_EXT_print(bio, ext, 0, 0) == 1) {
+--- a/modules/ssl/ssl_util_ssl.c
++++ b/modules/ssl/ssl_util_ssl.c
+@@ -232,12 +232,15 @@
+ int SSL_X509_STORE_lookup(X509_STORE *pStore, int nType,
+                           X509_NAME *pName, X509_OBJECT *pObj)
+ {
+-    X509_STORE_CTX pStoreCtx;
++    X509_STORE_CTX *pStoreCtx = X509_STORE_CTX_new();
+     int rc;
+ 
+-    X509_STORE_CTX_init(&pStoreCtx, pStore, NULL, NULL);
+-    rc = X509_STORE_get_by_subject(&pStoreCtx, nType, pName, pObj);
+-    X509_STORE_CTX_cleanup(&pStoreCtx);
++    if (!pStoreCtx) {
++        return 0;
++    }
++    X509_STORE_CTX_init(pStoreCtx, pStore, NULL, NULL);
++    rc = X509_STORE_get_by_subject(pStoreCtx, nType, pName, pObj);
++    X509_STORE_CTX_free(pStoreCtx);
+     return rc;
+ }
+ 
+@@ -364,10 +367,15 @@
+     int data_len;
+ 
+     xsn = X509_get_subject_name(xs);
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    for (i = 0; i < X509_NAME_entry_count(xsn); i++) {
++        xsne = X509_NAME_get_entry(xsn, i);
++#else
+     for (i = 0; i < sk_X509_NAME_ENTRY_num((STACK_OF(X509_NAME_ENTRY) *)
+                                            X509_NAME_get_entries(xsn)); i++) {
+         xsne = sk_X509_NAME_ENTRY_value((STACK_OF(X509_NAME_ENTRY) *)
+                                          X509_NAME_get_entries(xsn), i);
++#endif
+         nid = OBJ_obj2nid((ASN1_OBJECT *)X509_NAME_ENTRY_get_object(xsne));
+         if (nid == NID_commonName) {
+             data_ptr = X509_NAME_ENTRY_get_data_ptr(xsne);
+@@ -499,7 +507,9 @@
+     X509 *x509;
+     unsigned long err;
+     int n;
++#if OPENSSL_VERSION_NUMBER < 0x10100000L
+     STACK_OF(X509) *extra_certs;
++#endif
+ 
+     if ((bio = BIO_new(BIO_s_file_internal())) == NULL)
+         return -1;
+@@ -516,11 +526,15 @@
+         X509_free(x509);
+     }
+     /* free a perhaps already configured extra chain */
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    SSL_CTX_clear_extra_chain_certs(ctx);
++#else
+     extra_certs=SSL_CTX_get_extra_certs(ctx);
+     if (extra_certs != NULL) {
+         sk_X509_pop_free((STACK_OF(X509) *)extra_certs, X509_free);
+         SSL_CTX_set_extra_certs(ctx,NULL);
+     }
++#endif
+     /* create new extra chain by loading the certs */
+     n = 0;
+     while ((x509 = modssl_PEM_read_bio_X509(bio, NULL, cb, NULL)) != NULL) {
+@@ -591,7 +605,18 @@
+         return NULL;
+     }
+ 
+-#if defined(OPENSSL_VERSION_NUMBER) || (SSLC_VERSION_NUMBER < 0x2000)
++#if defined(OPENSSL_VERSION_NUMBER) && (OPENSSL_VERSION_NUMBER >= 0x10100000L)
++    {
++        BIGNUM *p_bn = BN_bin2bn(p, plen, NULL);
++        BIGNUM *g_bn = BN_bin2bn(g, glen, NULL);
++        if (!p_bn || !g_bn || !DH_set0_pqg(dh, p_bn, NULL, g_bn)) {
++            BN_free(p_bn);
++            BN_free(g_bn);
++            DH_free(dh);
++            return NULL;
++        }
++    }
++#elif defined(OPENSSL_VERSION_NUMBER) || (SSLC_VERSION_NUMBER < 0x2000)
+     dh->p = BN_bin2bn(p, plen, NULL);
+     dh->g = BN_bin2bn(g, glen, NULL);
+     if (!(dh->p && dh->g)) {
+--- a/support/ab.c
++++ b/support/ab.c
+@@ -2038,8 +2038,12 @@
+     const char *optarg;
+     char c;
+ #ifdef USE_SSL
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    AB_SSL_METHOD_CONST SSL_METHOD *meth = TLS_client_method();
++#else
+     AB_SSL_METHOD_CONST SSL_METHOD *meth = SSLv23_client_method();
+ #endif
++#endif
+ 
+     /* table defaults  */
+     tablestring = "";
+@@ -2240,6 +2244,9 @@
+                 ssl_cipher = strdup(optarg);
+                 break;
+             case 'f':
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++                meth = TLS_client_method();
++#else
+                 if (strncasecmp(optarg, "ALL", 3) == 0) {
+                     meth = SSLv23_client_method();
+ #ifndef OPENSSL_NO_SSL2
+@@ -2259,6 +2266,7 @@
+                 } else if (strncasecmp(optarg, "TLS1", 4) == 0) {
+                     meth = TLSv1_client_method();
+                 }
++#endif
+                 break;
+ #endif
+         }
+@@ -2296,6 +2304,9 @@
+         heartbeatres = 0;
+ 
+ #ifdef USE_SSL
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L
++    OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS | OPENSSL_INIT_LOAD_CRYPTO_STRINGS, NULL);
++#else
+ #ifdef RSAREF
+     R_malloc_init();
+ #else
+@@ -2303,6 +2314,7 @@
+ #endif
+     SSL_load_error_strings();
+     SSL_library_init();
++#endif
+     bio_out=BIO_new_fp(stdout,BIO_NOCLOSE);
+     bio_err=BIO_new_fp(stderr,BIO_NOCLOSE);
+ 

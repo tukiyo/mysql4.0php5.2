@@ -19,8 +19,8 @@ MySQL 4.0（旧 16 バイトパスワード認証 `scramble_323`・`ujis`/`sjis`
 | :--- | :--- |
 | [`php84-almalinux10/`](php84-almalinux10/) | **PHP 8.4 移行ルート**: AlmaLinux 10 標準 AppStream `php8.4-*` 用 `mysql40.so` C 拡張・PHP 5.2 互換ポリフィル・`PEAR::DB`・移行スキャナ・`rebuild_mysql40.sh`・RPM spec |
 | [`rpm.almalinux10-php84-appstream.x86_64/`](rpm.almalinux10-php84-appstream.x86_64/) | 上記 `php84-almalinux10` のビルド済み成果物（`mysql40.so`、`php8.4-mysql40-1.0.1-1.el10.x86_64.rpm`、`php8.4-php52-compat-1.0.1-1.el10.noarch.rpm`） |
-| [`secpatched/`](secpatched/) | **PHP 5.2.17 延命ルート（SecPatched 版）**: 全ディストリビューション共通の **`local-php` 形式**（`PHP 5.2.17-SecPatched (5.2.17+sec202612)`）+ `opt-mysql4` (`4.0.30-Y2106-local`) + 期限切れ証明書許可 OpenSSL 構成（`almalinux10/`・`almalinux9/`・`almalinux8/`・`al2023/`・`al2027/`・`alpine/`・`centos6/`・`centos5.i386/`） |
-| [`patches/`](patches/) | 他ディストリビューションへ流用可能な共通パッチ群（`php-5.2.17/`・`mysql-4.0.30/`・`openssl/`・[`CHANGELOG.md`](patches/CHANGELOG.md)） |
+| [`secpatched/`](secpatched/) | **PHP 5.2.17 延命ルート（SecPatched 版）**: 全ディストリビューション共通の **`local-php` 形式**（`PHP 5.2.17-SecPatched (5.2.17+sec202612)`）+ `opt-mysql4` (`4.0.30-Y2106-local`) + 期限切れ証明書許可 OpenSSL 構成 + **Apache 2.2.34-SecPatched 隔離版**（`almalinux10/`・`almalinux10-httpd22/`・`almalinux9/`・`almalinux8/`・`al2023/`・`al2027/`・`alpine/`・`alpine-httpd22/`・`centos6/`・`centos6-httpd22/`・`centos5.i386/`・`centos5.i386-httpd22/`） |
+| [`patches/`](patches/) | 他ディストリビューションへ流用可能な共通パッチ群（`php-5.2.17/`・`mysql-4.0.30/`・`openssl/`・**`httpd-2.2.34/`**・[`CHANGELOG.md`](patches/CHANGELOG.md)） |
 | `Dockerfile/`, `files.centos5/`, `files.centos6/`, `files.centos7/` | 従来版の CentOS 6 / 7 向け Dockerfile、および CentOS 5 / 6 用期限切れ証明書許可 `openssl` RPM ビルド定義 |
 | `files/`, `etc/` | 各構成で共有するソースアーカイブ・設定テンプレート |
 | [`docs/almalinux10-migration-guide.md`](docs/almalinux10-migration-guide.md) | **段階移行ガイド（AlmaLinux 10）**: CentOS 5/6 → AlmaLinux 10 (PHP 5.2) → AlmaLinux 10 (PHP 8.4) の構成図・切替・切り戻し手順 |
@@ -82,19 +82,25 @@ dnf upgrade -y "php8.4-*"
 | ディレクトリ | 対象 OS | アーキテクチャ | PHP パッケージ形式 | OpenSSL / 期限切れ証明書対応 |
 | :--- | :--- | :--- | :--- | :--- |
 | [`secpatched/almalinux10/`](secpatched/almalinux10/) | AlmaLinux 10 (`x86_64_v2`) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
+| [`secpatched/almalinux10-httpd22/`](secpatched/almalinux10-httpd22/) | AlmaLinux 10 (`x86_64_v2`) + **Apache 2.2.34-SecPatched** | `x86_64` | `opt-httpd22` + `local-php-httpd22` (non-ZTS) | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`Order allow,deny` / `SSLRequire` そのまま維持） |
 | [`secpatched/almalinux9/`](secpatched/almalinux9/) | AlmaLinux 9 (EOL 2032-05) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
 | [`secpatched/almalinux8/`](secpatched/almalinux8/) | AlmaLinux 8 (EOL 2029-05) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 1.1.1k + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
 | [`secpatched/al2023/`](secpatched/al2023/) | Amazon Linux 2023 | `x86_64` / `aarch64` | `local-php` + `local-pear` | System OpenSSL 3.5.8 + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
 | [`secpatched/al2027/`](secpatched/al2027/) | Amazon Linux 2027 (Preview) | `aarch64` / `x86_64` | `local-php` + `local-pear` | System OpenSSL 3.5.8 + 隔離版 `opt-openssl-allow-expired`（公式 `mod_ssl-ossl.so` 切替） |
 | [`secpatched/alpine/`](secpatched/alpine/) | Alpine Linux 3.25 (musl) | `x86_64` / `aarch64` | `local-php` + `local-pear` (`.apk`) | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`/opt/openssl-allow-expired/`） |
+| [`secpatched/alpine-httpd22/`](secpatched/alpine-httpd22/) | Alpine Linux 3.25 (musl) + **Apache 2.2.34-SecPatched** | `x86_64` | `opt-httpd22` + `local-php-httpd22` (`.apk`) | System OpenSSL 3.5.x + 隔離版 `opt-openssl-allow-expired`（`Order allow,deny` / `SSLRequire` 維持） |
 | [`secpatched/centos6/`](secpatched/centos6/) | CentOS 6.10 (`Vault` + `EPEL 6`) | `x86_64` | `local-php` + `local-pear` | System OpenSSL 1.0.1e（必要時は [`files.centos6/allow_expired_certificates/openssl-1.0.1e-58/`](files.centos6/allow_expired_certificates/openssl-1.0.1e-58/) 併用） |
+| [`secpatched/centos6-httpd22/`](secpatched/centos6-httpd22/) | CentOS 6.10 + **Apache 2.2.34-SecPatched** | `x86_64` | `opt-httpd22` + `local-php-httpd22` (non-ZTS) | System OpenSSL 1.0.1e（OS `httpd 2.2.15` と非衝突、`files.centos6/` 併用可） |
 | [`secpatched/centos5.i386/`](secpatched/centos5.i386/) | CentOS 5.11 (`Vault` + `EPEL 5`) | `i386` / `i686` | `local-php` + `local-pear` | System OpenSSL 0.9.8e（必要時は [`files.centos5/allow_expired_certificates/openssl-0.9.8e-40/`](files.centos5/allow_expired_certificates/openssl-0.9.8e-40/) 併用） |
+| [`secpatched/centos5.i386-httpd22/`](secpatched/centos5.i386-httpd22/) | CentOS 5.11 + **Apache 2.2.34-SecPatched** | `i386` (QEMU) | `opt-httpd22` + `local-php-httpd22` (non-ZTS) | System OpenSSL 0.9.8e（隔離 APR 1.5 + 静的 PCRE 8.45、OS `httpd 2.2.3` と非衝突、`files.centos5/` 併用可） |
 
 ### 主な技術対応（[`patches/`](patches/) にて流用可能）
 - **PHP 5.2.17 セキュリティバックポート（`01`〜`12`）**:
   - `CVE-2011-4885` (`max_input_vars` HashDOS)、`CVE-2006-7243` (NUL バイトパス)、`CVE-2015-4024` (RFC1867 DoS)、`CVE-2011-1938` (`AF_UNIX` バッファ溢れ)、`CVE-2013-6420` (ASN.1 時刻解析)、`CVE-2014-3597` (`dns_get_record`)、`CVE-2011-1148` (`substr_replace` UAF)、`CVE-2026-109618/109619` (OOM bailout 後 UAF)、`CVE-2016-7478/9137` (`unserialize` UAF)、`CVE-2018-7584` (HTTP ストリームアンダーフロー)、`CVE-2019-9638/9639`/`2018-14883` (`ext/exif` OOB Read、従来通り標準では `exif` 無効)、`CVE-2019-6977` (`imagecolormatch` ヒープ溢れ)。
   - `php -v` バナーは `PHP 5.2.17-SecPatched (5.2.17+sec202612)`。
   - 全ディストリビューションで既存 `local-php-5.2.17-1` 構成と統一した **`local-php-5.2.17-2.sec202612`** 形式（`/etc/*` 非含有、`local-pear` 分離、`bin/php` のみ strip）。
+- **Apache HTTP Server 2.2.34-SecPatched（EOL 後セキュリティバックポート `01`〜`12` + OpenSSL 3.x 互換）**:
+  - Apache 2.2 設定（`Order allow,deny` / `SSLRequire` 等）を書き換えずに継続稼働させたい場合向けに、[`patches/httpd-2.2.34/`](patches/httpd-2.2.34/) および隔離パッケージ（[`secpatched/almalinux10-httpd22/`](secpatched/almalinux10-httpd22/)・[`secpatched/alpine-httpd22/`](secpatched/alpine-httpd22/)・[`secpatched/centos6-httpd22/`](secpatched/centos6-httpd22/)・[`secpatched/centos5.i386-httpd22/`](secpatched/centos5.i386-httpd22/)：`opt-httpd22` + non-ZTS `local-php-httpd22`）を提供。`CVE-2017-9798` (Optionsbleed)〜`CVE-2025-49812` の主要 12 パッチ（17 CVE）をバックポート済み。
 - **MySQL 4.0.30 の 2038 年問題対策（2106 年対応）**:
   - `TIMESTAMP` の内部 4 バイト格納フォーマットを維持したまま符号なし 32bit（最大 `4294967295` = `2106-02-07 06:28:15 UTC`）まで拡張（`4.0.30-Y2106-local`）。
 - **OpenSSL 3.x 互換・期限切れ証明書 / SHA-1 / TLS 1.0 対応**:
@@ -109,13 +115,17 @@ docker build -f php84-almalinux10/Dockerfile -t tukiyo3/mysql4.0php8.4-appstream
 
 # PHP 5.2.17-SecPatched + MySQL 4.0.30-Y2106-local
 docker build --platform linux/amd64 -f secpatched/almalinux10/Dockerfile -t tukiyo3/mysql4.0php5.2:almalinux10-openssl3-x86_64 .
+docker build -f secpatched/almalinux10-httpd22/Dockerfile -t tukiyo3/mysql4.0php5.2:almalinux10-httpd22-x86_64 .
 docker build --platform linux/amd64 -f secpatched/almalinux9/Dockerfile  -t tukiyo3/mysql4.0php5.2:almalinux9-openssl3-x86_64 .
 docker build --platform linux/amd64 -f secpatched/almalinux8/Dockerfile  -t tukiyo3/mysql4.0php5.2:almalinux8-secpatched-x86_64 .
 docker build --platform linux/amd64 -f secpatched/centos6/Dockerfile     -t tukiyo3/mysql4.0php5.2:centos6-secpatched .
+docker build --platform linux/amd64 -f secpatched/centos6-httpd22/Dockerfile -t tukiyo3/mysql4.0php5.2:centos6-httpd22-x86_64 .
 ./secpatched/centos5.i386/bootstrap-base.sh && docker build -f secpatched/centos5.i386/Dockerfile -t tukiyo3/mysql4.0php5.2:centos5-i386-secpatched .
+docker build -f secpatched/centos5.i386-httpd22/Dockerfile -t tukiyo3/mysql4.0php5.2:centos5-i386-httpd22 .
 docker build --platform linux/amd64 -f secpatched/al2023/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2023-x86_64 .
 docker build --platform linux/arm64 -f secpatched/al2027/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2027-arm64 .
 docker build --platform linux/amd64 -f secpatched/al2027/Dockerfile      -t tukiyo3/mysql4.0php5.2:al2027-x86_64 .
 docker build --platform linux/amd64 -f secpatched/alpine/Dockerfile      -t tukiyo3/mysql4.0php5.2:alpine3.25-x86_64 .
+docker build --platform linux/amd64 -f secpatched/alpine-httpd22/Dockerfile -t tukiyo3/mysql4.0php5.2:alpine3.25-httpd22-x86_64 .
 docker build --platform linux/arm64 -f secpatched/alpine/Dockerfile      -t tukiyo3/mysql4.0php5.2:alpine3.25-arm64 .
 ```
