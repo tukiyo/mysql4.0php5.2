@@ -1,0 +1,21 @@
+# OpenSSH server configuration for Alpine All-in-One LAMP container
+# Root direct login is disabled; log in as UID 1000 user and elevate via sudo or su -.
+Include /etc/ssh/sshd_config.d/*.conf
+
+Port 22
+HostKey /etc/ssh/host_keys/ssh_host_rsa_key
+HostKey /etc/ssh/host_keys/ssh_host_ecdsa_key
+HostKey /etc/ssh/host_keys/ssh_host_ed25519_key
+
+PermitRootLogin no
+PubkeyAuthentication yes
+AuthorizedKeysFile .ssh/authorized_keys
+PasswordAuthentication yes
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+AllowTcpForwarding yes
+X11Forwarding no
+PrintMotd yes
+UseDNS no
+
+Subsystem sftp internal-sftp

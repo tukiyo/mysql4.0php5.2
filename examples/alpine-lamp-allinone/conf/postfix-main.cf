@@ -1,0 +1,24 @@
+# Postfix null-client configuration (outbound SMTP relay forwarding only)
+compatibility_level = 3.11
+inet_interfaces = loopback-only
+inet_protocols = ipv4
+
+myhostname = dev01.local
+myorigin = $myhostname
+mydestination =
+local_transport = error:local delivery is disabled
+mynetworks = 127.0.0.0/8
+
+# Relay all outbound mail to external SMTP server (overridden by SMTP_RELAYHOST env var)
+relayhost =
+
+# TLS for outbound relay
+smtp_tls_security_level = may
+smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
+smtp_tls_loglevel = 1
+
+# Log directly to bind-mountable file (no syslogd required)
+maillog_file = /var/log/mail/postfix.log
+
+# Avoid chroot issues inside containers
+smtp_host_lookup = dns, native

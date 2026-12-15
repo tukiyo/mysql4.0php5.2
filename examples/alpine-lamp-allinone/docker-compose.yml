@@ -1,0 +1,75 @@
+services:
+  lamp:
+    build:
+      context: ../..
+      dockerfile: examples/alpine-lamp-allinone/Dockerfile
+      platforms:
+        - linux/amd64
+    image: alpine325-lamp-allinone:latest
+    container_name: ${CONTAINER_NAME:-alpine-lamp-allinone}
+    # ホスト名を www01.local / dev01.local 等へ指定（CONTAINER_HOSTNAME=www01.local docker compose up -d）
+    # ※ 下の network_mode: host を使う場合は Docker の仕様で hostname: 指定不可（ホストのホスト名を使用）
+    hostname: ${CONTAINER_HOSTNAME:-dev01.local}
+    platform: linux/amd64
+    restart: unless-stopped
+
+    # --- ネットワーク方式（ホスト側 iptables + ipset + fail2ban の運用に合わせて選択） ---
+    # 【方式 A: 標準 bridge（既定）】
+    #   ホスト側 iptables / fail2ban は INPUT ではなく DOCKER-USER チェーンへ設定してください。
+    ports:
+      - "8080:80"
+      - "2222:22"
+      # - "8443:443"
+    # 【方式 B: network_mode: host（既存のホスト側 INPUT チェーン iptables/ipset/fail2ban を無改変で使いたい場合）】
+    #   上の hostname: と ports: をコメントアウトし、下の network_mode: host と SSH_PORT: "2222" を有効化してください。
+    # network_mode: host
+
+    environment:
+      TZ: Asia/Tokyo
+      LANG: ja_JP.UTF-8
+      LC_ALL: ja_JP.UTF-8
+      # 1: opt-httpd22 のみ隔離版 /opt/openssl-allow-expired を使用（期限切れ・SHA-1・TLS 1.0 許可）
+      # 0: OS 標準 OpenSSL 3.5.x をそのまま使用
+      ALLOW_EXPIRED_CERTS: "1"
+      # 一般ユーザー（UID/GID 1000）で SSH ログインし、ファイル編集は sudo / su - で root 昇格
+      SSH_USER: appuser
+      SSH_UID: "1000"
+      SSH_GID: "1000"
+      # bridge 時は "22"（外部公開 2222:22）、network_mode: host 時はホスト sshd と避けて "2222" 等へ変更
+      SSH_PORT: "22"
+      SSH_PASSWORD: "changeme-user"
+      ROOT_PASSWORD: "changeme-root"
+      # bind mount した /var/www/{html,cron} を起動時に root:root (0755/0644) へ揃える（0 でスキップ）
+      ENFORCE_ROOT_OWNERSHIP: "1"
+      # 公開鍵認証を使う場合（SSH_DISABLE_PASSWORD_AUTH=1 でパスワード認証を無効化可能）:
+      # SSH_AUTHORIZED_KEY: "ssh-ed25519 AAAA... user@host"
+      # SSH_DISABLE_PASSWORD_AUTH: "1"
+      #
+      # Postfix SMTP リレー転送設定（PHP mail() / mutt / cron から外部 SMTP サーバへ転送）
+      # 例: "[smtp.example.com]:587" または "[192.168.1.10]:25"
+      SMTP_RELAYHOST: "${SMTP_RELAYHOST:-}"
+      SMTP_MYHOSTNAME: "${SMTP_MYHOSTNAME:-}"
+      SMTP_MYORIGIN: "${SMTP_MYORIGIN:-}"
+      SMTP_AUTH_USER: "${SMTP_AUTH_USER:-}"
+      SMTP_AUTH_PASS: "${SMTP_AUTH_PASS:-}"
+
+    # ホスト側ディレクトリを直接 bind mount（ホスト側 fail2ban から ./logs/{httpd,sshd} を直接監視可能）
+    # 初回起動前に: mkdir -p ./data/{mysql,www,cron,ssh-host-keys} ./logs/{httpd,mysql,sshd,mail}
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+      - ./data/www:/var/www/html
+      - ./data/cron:/var/www/cron
+      - ./data/ssh-host-keys:/etc/ssh/host_keys
+      - ./logs/httpd:/var/log/httpd
+      - ./logs/mysql:/var/log/mysql
+      - ./logs/sshd:/var/log/sshd
+      - ./logs/mail:/var/log/mail
+      # 追加の VirtualHost / SSL 設定をホストからマウントする例:
+      # - ./conf/conf.d/vhosts.conf:/opt/httpd22/conf.d/vhosts.conf:ro
+
+    stop_grace_period: 35s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

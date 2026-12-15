@@ -1,0 +1,6 @@
+# min  hour  day  month  weekday  command
+# 毎日 04:00 (JST) に logrotate を実行
+0      4     *    *      *        TZ=Asia/Tokyo LANG=ja_JP.UTF-8 /usr/sbin/logrotate /etc/logrotate.conf
+
+# PHP 5.2 CLI バッチサンプル（毎時 0 分 JST に実行）
+0      *     *    *      *        TZ=Asia/Tokyo LANG=ja_JP.UTF-8 /usr/local/php/bin/php /var/www/cron/sample_batch.php >> /var/log/cron.log 2>&1

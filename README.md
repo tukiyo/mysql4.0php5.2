@@ -31,6 +31,7 @@ MySQL 4.0（旧 16 バイトパスワード認証 `scramble_323`・`ujis`/`sjis`
 | [`docs/alpine-migration-guide.md`](docs/alpine-migration-guide.md) | **段階移行・コンテナ運用ガイド（Alpine Linux）**: musl libc / ネイティブ `.apk`・PHP 5.2 → 公式 `php84` 移行手順 |
 | [`docs/centos5-centos6-migration-guide.md`](docs/centos5-centos6-migration-guide.md) | **延命・脱出ガイド（CentOS 5 / 6）**: 稼働中サーバへの `local-php` 単体適用・パッチ済み `openssl` 併用・次期 OS 移行準備 |
 | [`docs/almalinux10-mysql4-operations.md`](docs/almalinux10-mysql4-operations.md) | AlmaLinux 10 での MySQL 4.0 / PHP-FPM 長期運用・移行チェックリスト（`thread_cache`・`LimitNOFILE`・`MALLOC_ARENA_MAX` 等） |
+| [`examples/alpine-lamp-allinone/`](examples/alpine-lamp-allinone/) | **Alpine Linux 3.25 単一コンテナ LAMP サンプル**: `opt-httpd22` (Apache 2.2) + PHP 5.2 + MySQL 4.0 + `opt-openssl-allow-expired` + `crond` + `logrotate` + `sshd` (UID 1000 一般ユーザー / root のみ編集可) + `supervisord` |
 | [`archive/`](archive/) | 旧 OS 構成・未 SecPatched 検証版・調査資料の退避先 |
 
 ---
